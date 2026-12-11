@@ -1,5 +1,5 @@
 package main
 
-import "phipoc/good"
+import "goop/good"
 
 func main() { good.Run() }

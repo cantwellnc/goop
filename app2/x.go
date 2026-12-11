@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"io"
 
-	"phipoc/phi"
+	"goop/phi"
 )
 
 type P struct{ N phi.Sensitive[string] }

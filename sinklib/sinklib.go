@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"phipoc/phi"
+	"goop/phi"
 )
 
 type Field struct{ k, v string }

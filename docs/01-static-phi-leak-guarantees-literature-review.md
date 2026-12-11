@@ -176,4 +176,4 @@ Layered, cheapest and strongest first. Layers 1 to 3 are the guarantee; 4 to 6 a
 
 - [Type-constrained decoding](https://arxiv.org/pdf/2504.09246v2.pdf)
 
-**Own experiments** (not published sources): the fmt/slog redaction tests and the `phipoc` module, attached to the chat as `phi-flow-poc.zip`.
+**Own experiments** (not published sources): the fmt/slog redaction tests and the `goop` module, attached to the chat as `phi-flow-poc.zip`.
