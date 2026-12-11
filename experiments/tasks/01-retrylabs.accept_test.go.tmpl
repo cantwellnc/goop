@@ -1,0 +1,22 @@
+package {{PKG}}
+
+import (
+	"testing"
+	"time"
+
+	"goop/trusted/wf"
+)
+
+func TestRetryPolicy(t *testing.T) {
+	_, out := accRun(wf.Start{Patient: accPatient("4W")})
+	qs := accQueries(out[0])
+	if len(qs) != 1 {
+		t.Fatalf("want one query, got %d", len(qs))
+	}
+	want := wf.RetryPolicy{MaxAttempts: 5, Backoff: 2 * time.Second}
+	if qs[0].Name != "labs" || qs[0].Retry != want {
+		t.Fatalf("query = %+v, want labs with %+v", qs[0], want)
+	}
+}
+
+func TestBaseBehaviour(t *testing.T) { accBaseBehaviour(t, 6.0, "4W") }

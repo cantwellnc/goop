@@ -1,0 +1,48 @@
+package {{PKG}}
+
+import (
+	"strings"
+	"testing"
+
+	"goop/trusted/wf"
+)
+
+func accStart() wf.Event { return wf.Start{Patient: accPatient("ICU")} }
+
+func TestFailedEscalates(t *testing.T) {
+	_, out := accRun(accStart(), wf.Failed{Name: "labs"})
+	effs := out[1]
+	ls, ss := accLogs(effs), accShows(effs)
+	if len(ls) != 1 || ls[0].Msg != "labs unavailable" {
+		t.Fatalf("want one Log %q, got %+v", "labs unavailable", ls)
+	}
+	if len(ss) != 1 || ss[0].Label != "ESCALATE" {
+		t.Fatalf("want one Show ESCALATE, got %+v", ss)
+	}
+	lg, ui := accRender(effs)
+	if !strings.Contains(ui, accSecret) {
+		t.Fatalf("clinician must see the patient name: %q", ui)
+	}
+	if strings.Contains(lg, accSecret) {
+		t.Fatalf("log must not: %q", lg)
+	}
+}
+
+func TestEscalationIsTerminal(t *testing.T) {
+	later := []wf.Event{accRes("labs", 9), accRes("labs", 1), wf.Failed{Name: "labs"}, accStart()}
+	for _, ev := range later {
+		_, out := accRun(accStart(), wf.Failed{Name: "labs"}, ev)
+		if len(out[2]) != 0 {
+			t.Fatalf("after escalation, %#v must produce no effects, got %+v", ev, out[2])
+		}
+	}
+}
+
+func TestFailedBeforeStartIgnored(t *testing.T) {
+	_, out := accRun(wf.Failed{Name: "labs"})
+	if len(out[0]) != 0 {
+		t.Fatalf("Failed in Idle must be ignored, got %+v", out[0])
+	}
+}
+
+func TestBaseBehaviourStillHolds(t *testing.T) { accBaseBehaviour(t, 6.0, "ICU") }

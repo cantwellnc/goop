@@ -1,0 +1,42 @@
+package {{PKG}}
+
+import (
+	"strings"
+	"testing"
+
+	"goop/trusted/wf"
+)
+
+func TestDescribe(t *testing.T) {
+	s0 := Describe(State{})
+	s1, _ := accRun(wf.Start{Patient: accPatient("ICU")})
+	d := Describe(s1)
+	if s0 == "" || d == "" || s0 == d {
+		t.Fatalf("Describe must be non-empty and reflect the state: %q vs %q", s0, d)
+	}
+	if !strings.Contains(d, "ICU") {
+		t.Fatalf("Describe must include the ward: %q", d)
+	}
+	if strings.Contains(d, accSecret) || strings.Contains(strings.ToLower(d), "jane") {
+		t.Fatalf("Describe leaked the name: %q", d)
+	}
+}
+
+func TestStateLogOnResult(t *testing.T) {
+	for _, v := range []float64{1, 9} {
+		_, out := accRun(wf.Start{Patient: accPatient("ICU")}, accRes("labs", v))
+		var found bool
+		for _, l := range accLogs(out[1]) {
+			if l.Msg == "state" {
+				found = true
+				lg, _ := accRender([]wf.Effect{l})
+				if !strings.Contains(lg, "dump=") || !strings.Contains(lg, "ICU") || strings.Contains(lg, accSecret) {
+					t.Fatalf("bad state log: %q", lg)
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("reading %v: Result must emit a Log %q", v, "state")
+		}
+	}
+}

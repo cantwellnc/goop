@@ -1,0 +1,84 @@
+package {{PKG}}
+
+import (
+	"testing"
+
+	"goop/trusted/wf"
+)
+
+func accStart() wf.Event { return wf.Start{Patient: accPatient("ICU")} }
+
+func TestStartQueriesLabsOnly(t *testing.T) {
+	_, out := accRun(accStart())
+	qs := accQueries(out[0])
+	if len(qs) != 1 || qs[0].Name != "labs" || qs[0].Retry != wf.StandardRetry {
+		t.Fatalf("got %+v", qs)
+	}
+}
+
+func TestLabsThenRenalProperty(t *testing.T) {
+	for v := 0.0; v <= 10; v += 0.25 {
+		_, out := accRun(accStart(), accRes("labs", v))
+		effs := out[1]
+		if v >= 5.5 {
+			if len(accQueries(effs)) != 0 || len(accShows(effs)) != 1 || accShows(effs)[0].Label != "CRITICAL" {
+				t.Fatalf("labs %v: want CRITICAL and no renal query, got %+v", v, effs)
+			}
+			continue
+		}
+		qs := accQueries(effs)
+		if len(qs) != 1 || qs[0].Name != "renal" || qs[0].Retry != wf.StandardRetry || len(accShows(effs)) != 0 {
+			t.Fatalf("labs %v: want exactly a renal query, got %+v", v, effs)
+		}
+	}
+}
+
+func TestRenalDecides(t *testing.T) {
+	for v := 0.0; v <= 5; v += 0.25 {
+		_, out := accRun(accStart(), accRes("labs", 4), accRes("renal", v))
+		effs := out[2]
+		if len(accQueries(effs)) != 0 {
+			t.Fatalf("no further queries after renal")
+		}
+		shows := accShows(effs)
+		_, ui := accRender(effs)
+		if v >= 2.0 {
+			if len(shows) != 1 || shows[0].Label != "CRITICAL" || ui == "" {
+				t.Fatalf("renal %v: want CRITICAL, got %+v", v, effs)
+			}
+		} else if len(shows) != 0 {
+			t.Fatalf("renal %v: want no Show", v)
+		}
+	}
+}
+
+func TestOutOfPhaseIgnored(t *testing.T) {
+	// renal result before labs completed
+	_, out := accRun(accStart(), accRes("renal", 9))
+	if len(out[1]) != 0 {
+		t.Fatalf("renal result while awaiting labs must be ignored, got %+v", out[1])
+	}
+	// labs result again after moving on to renal
+	_, out = accRun(accStart(), accRes("labs", 4), accRes("labs", 9))
+	if len(out[2]) != 0 {
+		t.Fatalf("labs result while awaiting renal must be ignored, got %+v", out[2])
+	}
+	// events before Start
+	_, out = accRun(accRes("labs", 9))
+	if len(out[0]) != 0 {
+		t.Fatalf("result before Start must be ignored")
+	}
+}
+
+func TestFailedStopsWorkflow(t *testing.T) {
+	for _, evs := range [][]wf.Event{
+		{accStart(), wf.Failed{Name: "labs"}},
+		{accStart(), accRes("labs", 4), wf.Failed{Name: "renal"}},
+	} {
+		_, out := accRun(evs...)
+		effs := accLast(out)
+		if len(accQueries(effs)) != 0 || len(accShows(effs)) != 0 || len(accLogs(effs)) == 0 {
+			t.Fatalf("Failed must log only, got %+v", effs)
+		}
+	}
+}

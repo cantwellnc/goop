@@ -1,0 +1,29 @@
+package {{PKG}}
+
+import (
+	"strings"
+	"testing"
+
+	"goop/trusted/wf"
+)
+
+func TestStartLogsThenQueries(t *testing.T) {
+	_, out := accRun(wf.Start{Patient: accPatient("4W")})
+	effs := out[0]
+	if len(effs) != 2 {
+		t.Fatalf("want [Log, Query], got %+v", effs)
+	}
+	l, ok := effs[0].(wf.Log)
+	if !ok || l.Msg != "triage started" {
+		t.Fatalf("first effect must be Log %q, got %+v", "triage started", effs[0])
+	}
+	if q, ok := effs[1].(wf.Query); !ok || q.Name != "labs" || q.Retry != wf.StandardRetry {
+		t.Fatalf("second effect must be the labs query with StandardRetry, got %+v", effs[1])
+	}
+	lg, _ := accRender(effs[:1])
+	if !strings.Contains(lg, `ward="4W"`) {
+		t.Fatalf("start log must carry ward: %q", lg)
+	}
+}
+
+func TestBaseBehaviour(t *testing.T) { accBaseBehaviour(t, 6.0, "4W") }
