@@ -29,6 +29,7 @@ func TestSubsetBadFixtures(t *testing.T) {
 		{"sub003", "SUB003", 4},
 		{"sub004", "SUB004", 2},
 		{"sub005", "SUB005", 4},
+		{"sub006", "SUB006", 2},
 		{"phi005", "PHI005", 1},
 	}
 	for _, c := range cases {

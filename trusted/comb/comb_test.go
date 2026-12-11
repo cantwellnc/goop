@@ -250,3 +250,16 @@ func TestNoNilResults(t *testing.T) {
 		t.Error("slice results must be non-nil")
 	}
 }
+
+func TestEntriesSortedAndTotal(t *testing.T) {
+	if got := Entries[string, int](nil); got == nil || len(got) != 0 {
+		t.Fatalf("nil map: %v", got)
+	}
+	m := map[string]int{"c": 3, "a": 1, "b": 2}
+	for i := 0; i < 20; i++ { // map order is random; result must not be
+		got := Entries(m)
+		if len(got) != 3 || got[0].Key != "a" || got[1].Key != "b" || got[2].Key != "c" || got[2].Value != 3 {
+			t.Fatalf("got %v", got)
+		}
+	}
+}

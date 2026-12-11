@@ -17,6 +17,10 @@ import (
 // outcomes (possibly none, e.g. Log/Show) in deterministic order.
 type Entry struct {
 	Origin string
+	// FP fingerprints the effect Origin completed (kind and non-PHI identity, see
+	// fingerprint). On replay, a key that now names a different effect means Step
+	// is not deterministic or changed since the log was written: ErrDiverged.
+	FP     string
 	Events []wf.Event
 }
 
@@ -71,13 +75,14 @@ type wireEvent struct {
 type wireLine struct {
 	WF     string      `json:"wf"`
 	Origin string      `json:"origin,omitempty"`
+	FP     string      `json:"fp,omitempty"`
 	Events []wireEvent `json:"events"`
 }
 
 func aad(id, field string) string { return id + "|" + field }
 
 func (f *FileStore) encode(id string, e Entry) (wireLine, error) {
-	l := wireLine{WF: id, Origin: e.Origin, Events: []wireEvent{}}
+	l := wireLine{WF: id, Origin: e.Origin, FP: e.FP, Events: []wireEvent{}}
 	for _, ev := range e.Events {
 		switch ev := ev.(type) {
 		case wf.Start:
@@ -100,7 +105,7 @@ func (f *FileStore) encode(id string, e Entry) (wireLine, error) {
 }
 
 func (f *FileStore) decode(id string, l wireLine) (Entry, error) {
-	e := Entry{Origin: l.Origin}
+	e := Entry{Origin: l.Origin, FP: l.FP}
 	for _, w := range l.Events {
 		switch w.T {
 		case "start":

@@ -227,3 +227,26 @@ func At[T any](xs []T, i int) Option[T] {
 	}
 	return Some(xs[i])
 }
+
+// Entry is one key/value pair of a map, as returned by Entries.
+type Entry[K cmp.Ordered, V any] struct {
+	Key   K
+	Value V
+}
+
+// Entries returns m's pairs sorted by key ascending. This is the only way agent
+// code may iterate a map: Go randomizes map iteration order, and the interpreter's
+// replay needs the same effects in the same order every time. nil m gives an
+// empty, non-nil slice. At most Cap pairs (the smallest keys) are returned.
+// Cost: O(n log n) in len(m), plus O(n) memory.
+func Entries[K cmp.Ordered, V any](m map[K]V) []Entry[K, V] {
+	out := make([]Entry[K, V], 0, len(m))
+	for k, v := range m {
+		out = append(out, Entry[K, V]{Key: k, Value: v})
+	}
+	sort.Slice(out, func(i, j int) bool { return cmp.Less(out[i].Key, out[j].Key) })
+	if len(out) > Cap {
+		out = out[:Cap]
+	}
+	return out
+}

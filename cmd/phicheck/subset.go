@@ -7,8 +7,8 @@ package main
 //   SUB003 no panic(), no unchecked x.(T) (comma-ok and type switches are fine),
 //          no integer / or % unless the divisor is a non-zero constant
 //   SUB004 imports limited to an allowlist; phi and time may be used for types only
-//   SUB005 no direct recursion; no `for` loops except `for range` over slice/map/string/array
-//   PHI005 phi.New outside goop/ingest and goop/trusted (enforced for agent packages)
+//   SUB005 no direct recursion; no `for` loops except `for range` over slice/array/string
+//   SUB006 no range over a map (random order breaks replay); use comb.Entries
 
 import (
 	"go/ast"
@@ -132,7 +132,10 @@ func (c *checker) rangeStmt(n *ast.RangeStmt) {
 		return
 	}
 	switch u := t.Underlying().(type) {
-	case *types.Slice, *types.Array, *types.Map:
+	case *types.Map:
+		c.report(n, "SUB006", "range over a map: iteration order is random, so effects (and their idempotency keys) would differ between a run and its replay. Iterate comb.Entries(m), which is sorted by key")
+		return
+	case *types.Slice, *types.Array:
 		return
 	case *types.Basic:
 		if u.Info()&types.IsString != 0 {

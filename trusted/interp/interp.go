@@ -5,6 +5,7 @@ package interp
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -43,6 +44,9 @@ var (
 	ErrAttempts = errors.New("interp: attempt budget exceeded")
 	ErrDeadline = errors.New("interp: deadline exceeded")
 	ErrExists   = errors.New("interp: workflow already started; use Resume")
+	// ErrDiverged: replaying the log through Step produced a different effect under
+	// a key that already completed (non-deterministic or changed Step).
+	ErrDiverged = errors.New("interp: replay diverged from the recorded log")
 )
 
 // Run durably records start, then drives the workflow to completion.
@@ -100,13 +104,19 @@ func drive[S any](cfg Config, step wf.Step[S], init S, be Backend, st Store) (S,
 	}
 	s, n := init, 0
 	done := map[string]bool{}
+	recorded := map[string]string{} // key -> fingerprint of the effect that completed
+	var diverged error
 	var q []pending
 	feed := func(ev wf.Event) {
 		n++
 		var effs []wf.Effect
 		s, effs = step(s, ev)
 		for i, e := range effs {
-			if key := fmt.Sprintf("%s/%d/%d", cfg.WorkflowID, n, i); !done[key] {
+			key := fmt.Sprintf("%s/%d/%d", cfg.WorkflowID, n, i)
+			if want, ok := recorded[key]; ok && want != "" && want != fingerprint(e) && diverged == nil {
+				diverged = fmt.Errorf("%w: key %s was %q, Step now emits %q", ErrDiverged, key, want, fingerprint(e))
+			}
+			if !done[key] {
 				q = append(q, pending{key, e})
 			}
 		}
@@ -114,12 +124,16 @@ func drive[S any](cfg Config, step wf.Step[S], init S, be Backend, st Store) (S,
 	for _, e := range entries {
 		if e.Origin != "" {
 			done[e.Origin] = true
+			recorded[e.Origin] = e.FP
 		}
 	}
 	for _, e := range entries {
 		for _, ev := range e.Events {
 			feed(ev)
 		}
+	}
+	if diverged != nil {
+		return s, diverged
 	}
 	for len(q) > 0 {
 		p := q[0]
@@ -132,15 +146,43 @@ func drive[S any](cfg Config, step wf.Step[S], init S, be Backend, st Store) (S,
 			return s, ErrBudget
 		}
 		// One atomic record = outcome events + completion marker.
-		if err := st.Append(cfg.WorkflowID, Entry{Origin: p.key, Events: outs}); err != nil {
+		if err := st.Append(cfg.WorkflowID, Entry{Origin: p.key, FP: fingerprint(p.e), Events: outs}); err != nil {
 			return s, err
 		}
 		done[p.key] = true
 		for _, ev := range outs {
 			feed(ev)
 		}
+		if diverged != nil {
+			return s, diverged
+		}
 	}
 	return s, nil
+}
+
+// fingerprint identifies an effect by kind and non-PHI identity, so reordering or
+// changing the effects Step returns is detectable on replay without storing PHI.
+func fingerprint(e wf.Effect) string {
+	switch e := e.(type) {
+	case wf.Log:
+		return "log:" + e.Msg
+	case wf.Show:
+		return "show:" + e.Label
+	case wf.Query:
+		return "query:" + e.Name
+	case wf.After:
+		return fmt.Sprintf("after:%s:%d", e.Name, e.D)
+	case wf.Parallel:
+		var b strings.Builder
+		b.WriteString("par(")
+		for _, c := range e.Effects {
+			b.WriteString(fingerprint(c))
+			b.WriteString(";")
+		}
+		b.WriteString(")")
+		return b.String()
+	}
+	return fmt.Sprintf("%T", e)
 }
 
 func (r *runner) expired() error {

@@ -14,6 +14,7 @@ Status as of the checker round on branch `v1`. Phases refer to docs/03-implement
   - Generic code: a bare type parameter passed to an untrusted interface parameter is flagged; instantiating an untrusted generic type with a PHI-bearing argument is flagged (PHI002).
   - `_test.go` files and external `_test` packages are checked; every package in a directory is checked (previously only the first).
   - `sinklib.Clinician` no longer takes an `io.Writer`, which closed the cleartext-exfil hole.
+  - Replay determinism (found during the stage-2 walkthrough): a `Step` ranging over a map returned effects in random order, so positional idempotency keys named different effects on replay, and `phicheck` accepted it. Fixed in two layers: SUB006 bans `range` over a map in agent packages (use the new sorted `comb.Entries`), and the interpreter stores a fingerprint of each completed effect and fails with `ErrDiverged` if a replayed `Step` emits something different under a completed key. Test: `TestReplayDetectsDivergentStep`.
   - All 11 red-team misses that were skipped are now asserted; the exfil fixture was removed because the API no longer exists.
 
 ## Open: checker and trust boundary
@@ -24,7 +25,7 @@ Status as of the checker round on branch `v1`. Phases refer to docs/03-implement
 | 2 | Non-agent code can reassign `os.Stdout` | `Clinician` and `Log` write to `os.Stdout`; a non-agent package that swaps it redirects cleartext | Keep `os` out of anything an agent can influence (already true for `agent/`); consider a sink handle owned by the interpreter |
 | 3 | Restricted-function table is hand-written | A new trusted function that moves PHI is unprotected until someone adds it | Derive it: a function in a trusted package is restricted unless tagged safe; add a test that lists exported trusted functions and fails on new ones |
 | 4 | Trusted base is not checked at all | `phi/seal.go` and `interp/store.go` carry the guarantee unchecked | Human review plus CODEOWNERS now; Gobra on `interp` and `comb` later (phase 6) |
-| 5 | SUB005 catches only direct recursion and every `for` loop except range | Mutual recursion and recursion through function values are not detected | Call-graph pass in the `go/analysis` port |
+| 5 | SUB005 catches only direct recursion and every `for` loop except range (range over a map is now SUB006) | Mutual recursion and recursion through function values are not detected | Call-graph pass in the `go/analysis` port |
 | 6 | SUB003 does not cover unchecked indexing | Index out of range is a panic | Ban `xs[i]` in agent packages; use `comb.At` |
 | 7 | Hand-written `if b != 0 { a / b }` is still flagged | False positive; agents will hit it | Message now points to `comb.Div`/`comb.Mod`; consider a simple guarded-divisor pattern |
 | 8 | Type-parameter rule is conservative | Printing a bare `T` in non-agent generic code is flagged even if `T` never holds PHI | Accept for now; revisit if it is noisy in real services |
@@ -51,6 +52,7 @@ Status as of the checker round on branch `v1`. Phases refer to docs/03-implement
 | 19 | `comb` truncates silently at `Cap` (10,000) | Data loss with no signal unless callers check `WithinCap`. Recommendation: return an error or `Option` result instead. Decision needed. |
 | 20 | `comb.Sum` saturates per step | Mixed-sign inputs near the limits can differ from the true clamped sum; `SumChecked` returns an `Option`. Pick one default. |
 | 21 | Combinator purity is unenforced | The library cannot check that callbacks are pure and total; the analyzer must (needs the call-graph pass in item 5). |
+| 21a | Determinism has other sources | The interpreter check only covers *completed* effects: a divergence in effects not yet performed is undetected, and logs written before fingerprints existed are not checked. Other nondeterminism (e.g. unstable sort callbacks) is not enumerated; the allowlist excludes `time.Now`, `math/rand`, `os`. |
 | 22 | Vocabulary growth is unmeasured | Only two workflows exist. The experiment (phase 5) is what tells us whether the effect set is closed enough. |
 
 ## Open: process and experiment

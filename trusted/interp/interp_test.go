@@ -289,3 +289,33 @@ func TestRunRejectsExisting(t *testing.T) {
 		t.Fatalf("err=%v", err)
 	}
 }
+
+// A Step that returns the same effects in a different order (e.g. ranged over a map)
+// must be caught on replay: keys are positional, so index 0 would silently name a
+// different effect.
+func TestReplayDetectsDivergentStep(t *testing.T) {
+	type S struct{}
+	ab := func(s S, ev wf.Event) (S, []wf.Effect) {
+		if _, ok := ev.(wf.Start); ok {
+			return s, []wf.Effect{wf.Log{Msg: "a"}, wf.Log{Msg: "b"}}
+		}
+		return s, nil
+	}
+	ba := func(s S, ev wf.Event) (S, []wf.Effect) {
+		if _, ok := ev.(wf.Start); ok {
+			return s, []wf.Effect{wf.Log{Msg: "b"}, wf.Log{Msg: "a"}}
+		}
+		return s, nil
+	}
+	st := interp.NewMemStore()
+	cfg := interp.Config{WorkflowID: "d", MaxSteps: 10}
+	if _, err := interp.Run(cfg, ab, S{}, wf.Start{}, nil, st); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := interp.Resume(cfg, ab, S{}, nil, st); err != nil {
+		t.Fatalf("same step must resume cleanly: %v", err)
+	}
+	if _, err := interp.Resume(cfg, ba, S{}, nil, st); !errors.Is(err, interp.ErrDiverged) {
+		t.Fatalf("want ErrDiverged, got %v", err)
+	}
+}
