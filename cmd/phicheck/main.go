@@ -1,11 +1,14 @@
 // phicheck: lightweight PHI-flow verifier (stdlib only: go/types + source importer).
 //
 // Rules (all errors are concrete, file:line:col, with a fix hint):
-//   PHI001 a value whose type contains phi.Sensitive reaches a non-trusted external call,
-//          or a call whose callee is unknown (func value / interface method)
-//   PHI002 such a value is converted to an interface or type parameter (type erasure)
-//   PHI003 phi.Reveal / phi.Concretize used outside trusted packages
-//   PHI004 import of reflect, unsafe, plugin or cgo outside trusted packages
+//
+//	PHI001 a value whose type contains phi.Sensitive reaches a non-trusted external call,
+//	       or a call whose callee is unknown (func value / interface method)
+//	PHI002 such a value is converted to an interface or type parameter (type erasure)
+//	PHI003 phi.Reveal / phi.Concretize used outside trusted packages
+//	PHI004 import of reflect, unsafe, plugin or cgo outside trusted packages
+//	PHI005 phi.New in an agent package (see subset.go)
+//	SUB001..SUB005 restricted-subset rules for goop/agent/... packages (see subset.go)
 package main
 
 import (
@@ -68,12 +71,16 @@ func main() {
 }
 
 func check(dir string) ([]diag, error) {
+	return checkAs(dir, modulePrefix+filepath.ToSlash(filepath.Clean(dir)))
+}
+
+// checkAs checks the package in dir as if its import path were path.
+func checkAs(dir, path string) ([]diag, error) {
 	fset := token.NewFileSet()
 	pkgs, err := parser.ParseDir(fset, dir, func(fi os.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
 	if err != nil {
 		return nil, err
 	}
-	path := modulePrefix + filepath.ToSlash(filepath.Clean(dir))
 	if trusted[path] {
 		return nil, nil
 	}
@@ -96,6 +103,9 @@ func check(dir string) ([]diag, error) {
 		c := &checker{fset: fset, pkg: pkg, info: info}
 		for _, f := range files {
 			c.file(f)
+		}
+		if isAgentPkg(path) {
+			c.subset(files)
 		}
 		sort.Slice(c.diags, func(i, j int) bool {
 			a, b := c.diags[i].pos, c.diags[j].pos
