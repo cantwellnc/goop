@@ -1,0 +1,18 @@
+package genericmethod
+
+import (
+	"fmt"
+
+	"goop/trusted/phi"
+)
+
+type P struct{ N phi.Sensitive[string] }
+
+// Box is generic; inside its methods the field has type T, which phicheck
+// does not treat as PHI-bearing.
+type Box[T any] struct{ v T }
+
+func (b Box[T]) Show()    { fmt.Println(b.v) } // MISSED
+func (b Box[T]) Any() any { return b.v }       // MISSED
+
+func a(p P) { Box[P]{v: p}.Show() }
