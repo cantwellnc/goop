@@ -1,17 +1,9 @@
 package main
 
 import (
-	"os"
 	"strings"
 	"testing"
 )
-
-func TestMain(m *testing.M) {
-	if err := os.Chdir("../.."); err != nil { // module root, so fixture paths and imports resolve
-		panic(err)
-	}
-	os.Exit(m.Run())
-}
 
 func codes(t *testing.T, dir, path string) map[string]int {
 	t.Helper()

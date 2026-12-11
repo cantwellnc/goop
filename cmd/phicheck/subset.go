@@ -32,6 +32,7 @@ func mayConstructPHI(path string) bool {
 var allowedImports = map[string]bool{
 	"goop/trusted/wf":      false,
 	"goop/trusted/sinklib": false,
+	"goop/trusted/comb":    false,
 	"goop/trusted/phi":     true,
 	"strings":              false,
 	"strconv":              false,
@@ -226,7 +227,10 @@ func (c *checker) subsetSelector(n *ast.SelectorExpr) {
 		}
 	}
 	if typesOnly, listed := allowedImports[path]; listed && typesOnly {
-		if _, isType := obj.(*types.TypeName); obj != nil && !isType {
+		_, isType := obj.(*types.TypeName)
+		_, isConst := obj.(*types.Const)
+		// time constants (time.Hour) are pure values; time.Now, Sleep etc. are not.
+		if obj != nil && !isType && !(path == "time" && isConst) {
 			c.report(n, "SUB004", "%s.%s is not a type; package %s may be used for types only. Get the value from the Event or State instead", pn.Name(), n.Sel.Name, path)
 		}
 	}
