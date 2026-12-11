@@ -3,8 +3,8 @@ package good
 import (
 	"os"
 
-	"goop/phi"
-	"goop/sinklib"
+	"goop/trusted/phi"
+	"goop/trusted/sinklib"
 )
 
 type Patient struct {

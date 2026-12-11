@@ -24,10 +24,10 @@ import (
 
 const (
 	modulePrefix = "goop/"
-	phiPath      = "goop/phi"
+	phiPath      = "goop/trusted/phi"
 )
 
-var trusted = map[string]bool{"goop/phi": true, "goop/sinklib": true}
+var trusted = map[string]bool{"goop/trusted/phi": true, "goop/trusted/sinklib": true}
 var restricted = map[string]bool{"Reveal": true, "Concretize": true}
 var bannedImports = map[string]bool{"reflect": true, "unsafe": true, "plugin": true, "C": true}
 

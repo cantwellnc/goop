@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"goop/phi"
+	"goop/trusted/phi"
 )
 
 type Field struct{ k, v string }

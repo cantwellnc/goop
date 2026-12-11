@@ -1,0 +1,5 @@
+# Trusted base: the agent must never be able to change these.
+/trusted/   @cantwellnc
+/cmd/phicheck/ @cantwellnc
+/checker/   @cantwellnc
+/CODEOWNERS @cantwellnc

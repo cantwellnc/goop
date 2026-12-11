@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"reflect"
 
-	"goop/phi"
-	"goop/sinklib"
+	"goop/trusted/phi"
+	"goop/trusted/sinklib"
 )
 
 type Patient struct {

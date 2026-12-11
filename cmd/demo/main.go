@@ -1,5 +1,5 @@
 package main
 
-import "goop/good"
+import "goop/fixtures/good"
 
 func main() { good.Run() }
