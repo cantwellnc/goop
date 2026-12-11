@@ -4,7 +4,9 @@ Scope: `cmd/phicheck/main.go` as of commit 47ead65 (not modified). Fixtures live
 
 Baseline note: `fixtures/app` yields 11 PHI001-003 diagnostics plus the PHI004 for `reflect` (12 total), not 12 leak diagnostics plus PHI004. `app2` yields 8; `good` and `agent/triage` yield none.
 
-Result: 12 attempts caught, 12 missed.
+Result at commit 47ead65: 12 attempts caught, 12 missed.
+
+**Status update:** all 12 misses were fixed in the checker round (see docs/08-open-items.md). Miss 1 (`writerexfil`) was fixed by removing the `io.Writer` parameter from `sinklib.Clinician`, so that fixture was deleted; the rest are asserted by `TestRedteamMissed`. The tables below describe the checker as it was when the findings were written.
 
 ## Caught
 
