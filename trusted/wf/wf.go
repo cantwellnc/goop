@@ -41,9 +41,21 @@ type Show struct { // to the clinician UI sink
 	Value phi.Sensitive[string]
 }
 
-func (Log) isEffect()   {}
-func (Query) isEffect() {}
-func (Show) isEffect()  {}
+// After asks the interpreter to wait D (on its injectable clock), then deliver Timeout{Name}.
+type After struct {
+	Name string
+	D    time.Duration
+}
+
+// Parallel runs Effects concurrently inside the interpreter (agent code stays
+// single-threaded). Outcome events are logged in Effects order, not completion order.
+type Parallel struct{ Effects []Effect }
+
+func (After) isEffect()    {}
+func (Parallel) isEffect() {}
+func (Log) isEffect()      {}
+func (Query) isEffect()    {}
+func (Show) isEffect()     {}
 
 // Event is sealed too. Result and Failed are produced only by the interpreter.
 type Event interface{ isEvent() }
@@ -55,9 +67,12 @@ type Result struct {
 }
 type Failed struct{ Name string } // only after retries are exhausted
 
-func (Start) isEvent()  {}
-func (Result) isEvent() {}
-func (Failed) isEvent() {}
+type Timeout struct{ Name string } // result of After
+
+func (Timeout) isEvent() {}
+func (Start) isEvent()   {}
+func (Result) isEvent()  {}
+func (Failed) isEvent()  {}
 
 // Step is the agent's entire contract: pure, total, no I/O.
 type Step[S any] func(S, Event) (S, []Effect)
