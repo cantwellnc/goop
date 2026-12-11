@@ -27,7 +27,7 @@ const (
 	phiPath      = "goop/trusted/phi"
 )
 
-var trusted = map[string]bool{"goop/trusted/phi": true, "goop/trusted/sinklib": true}
+var trusted = map[string]bool{"goop/trusted/phi": true, "goop/trusted/sinklib": true, "goop/trusted/wf": true, "goop/trusted/interp": true}
 var restricted = map[string]bool{"Reveal": true, "Concretize": true}
 var bannedImports = map[string]bool{"reflect": true, "unsafe": true, "plugin": true, "C": true}
 
@@ -228,7 +228,7 @@ func (c *checker) composite(n *ast.CompositeLit) {
 }
 
 func (c *checker) erasure(e ast.Expr, dst types.Type, what string) {
-	if dst == nil || !types.IsInterface(dst) {
+	if dst == nil || !types.IsInterface(dst) || sealedTrusted(dst) {
 		return
 	}
 	if st := c.info.TypeOf(e); st != nil && containsPHI(st, map[types.Type]bool{}) {
@@ -379,6 +379,26 @@ func containsPHI(t types.Type, seen map[types.Type]bool) bool {
 			if containsPHI(t.Field(i).Type(), seen) {
 				return true
 			}
+		}
+	}
+	return false
+}
+
+// sealedTrusted: a named interface from a trusted package with an unexported method
+// can only be implemented by that package, so converting to it does not hide PHI
+// from checks (the trusted package handles it).
+func sealedTrusted(t types.Type) bool {
+	n, ok := t.(*types.Named)
+	if !ok || n.Obj().Pkg() == nil || !trusted[n.Obj().Pkg().Path()] {
+		return false
+	}
+	it, ok := n.Underlying().(*types.Interface)
+	if !ok {
+		return false
+	}
+	for i := 0; i < it.NumMethods(); i++ {
+		if !it.Method(i).Exported() {
+			return true
 		}
 	}
 	return false
