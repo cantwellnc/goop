@@ -30,9 +30,9 @@ func AllowOnly(sinks ...Sink) Policy {
 
 // Sensitive's fields are unexported: code outside this package cannot read or forge them.
 type Sensitive[T any] struct {
-	v     T
-	def   T
-	allow Policy
+	v     T      // underlying value
+	def   T      // default value; used when sent to untrusted sink
+	allow Policy // policy describes what sinks are trusted to unwrap + get `v`
 }
 
 func New[T any](v, def T, allow Policy) Sensitive[T] { return Sensitive[T]{v, def, allow} }
