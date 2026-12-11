@@ -1,8 +1,7 @@
 package good
 
 import (
-	"os"
-
+	"goop/ingest/fake"
 	"goop/trusted/phi"
 	"goop/trusted/sinklib"
 )
@@ -13,7 +12,7 @@ type Patient struct {
 }
 
 func Run() {
-	p := Patient{Name: phi.New("Jane Doe", "[withheld]", phi.AllowOnly(phi.SinkClinicianUI)), Ward: "4W"}
+	p := Patient{Name: fake.Name("Jane Doe"), Ward: "4W"}
 	sinklib.Log("admitted", sinklib.Str("ward", p.Ward), sinklib.PHI("name", p.Name))
-	sinklib.Clinician(os.Stdout, "name", p.Name)
+	sinklib.Clinician("name", p.Name)
 }

@@ -3,7 +3,6 @@ package sinklib
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"strings"
 
@@ -26,6 +25,8 @@ func Log(msg string, fs ...Field) {
 	fmt.Fprintln(os.Stdout, b.String())
 }
 
-func Clinician(w io.Writer, label string, s phi.Sensitive[string]) {
-	fmt.Fprintf(w, "%s: %s\n", label, phi.Concretize(s, phi.SinkClinicianUI))
+// Clinician writes to the clinician UI sink. It deliberately takes no io.Writer:
+// the destination is owned by trusted code, so callers cannot redirect cleartext.
+func Clinician(label string, s phi.Sensitive[string]) {
+	fmt.Fprintf(os.Stdout, "%s: %s\n", label, phi.Concretize(s, phi.SinkClinicianUI))
 }

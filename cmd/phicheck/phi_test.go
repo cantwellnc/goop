@@ -160,13 +160,15 @@ func TestRedteamCaught(t *testing.T) {
 	}
 }
 
+// stillMissed lists fixtures whose leaks are not yet detected; the rest are asserted.
+var stillMissed = map[string]bool{}
+
 var missReason = map[string]string{
 	"methodexpr":    "paramType indexes the declared signature, which excludes the receiver, so T.M(recv, x) checks arg i against param i-1 (nil => no erasure check)",
 	"genericmethod": "inside methods of a generic type the field type is the type parameter T, which containsPHI treats as clean",
 	"typeswitch":    "wf.Event is a sealed interface whose dynamic values carry PHI; containsPHI(interface)=false so fmt.Sprint(ev)/panic(ev) pass",
 	"dotimport":     "PHI003 only inspects *ast.SelectorExpr; dot-imported Reveal/Concretize are *ast.Ident",
 	"forge":         "phi.New/phi.AllowOnly are unrestricted: the agent can mint a Sensitive with an arbitrary policy (plan item PHI005)",
-	"writerexfil":   "calls into trusted packages are never checked; sinklib.Clinician accepts any io.Writer, which receives cleartext",
 	"testfile":      "check() skips *_test.go files",
 	"multivalue":    "f(g()) tuple args, 2:1 assignments/var specs and `return g()` are skipped or typed as a tuple",
 	"builtinappend": "builtins other than panic/print/println return early, so append(anys, phi) converts to any unchecked",
@@ -186,7 +188,9 @@ func TestRedteamMissed(t *testing.T) {
 			continue
 		}
 		t.Run(name, func(t *testing.T) {
-			t.Skip("KNOWN MISS: " + reason)
+			if _, still := stillMissed[name]; still {
+				t.Skip("KNOWN MISS: " + reason)
+			}
 			ex := scan(t, dir)
 			cnt := map[string]int{}
 			for _, s := range run(t, dir) {

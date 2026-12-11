@@ -5,7 +5,6 @@ package interp
 import (
 	"errors"
 	"fmt"
-	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -159,7 +158,7 @@ func (r *runner) perform(e wf.Effect, key string) ([]wf.Event, error) {
 	case wf.Log:
 		sinklib.Log(e.Msg, e.Fields...)
 	case wf.Show:
-		sinklib.Clinician(os.Stdout, e.Label, e.Value)
+		sinklib.Clinician(e.Label, e.Value)
 	case wf.After:
 		r.cfg.Clock.Sleep(e.D)
 		if err := r.expired(); err != nil {

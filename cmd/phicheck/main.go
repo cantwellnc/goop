@@ -30,8 +30,30 @@ const (
 	phiPath      = "goop/trusted/phi"
 )
 
-var trusted = map[string]bool{"goop/trusted/phi": true, "goop/trusted/sinklib": true, "goop/trusted/wf": true, "goop/trusted/interp": true}
-var restricted = map[string]bool{"Reveal": true, "Concretize": true}
+var trusted = map[string]bool{"goop/trusted/phi": true, "goop/trusted/sinklib": true, "goop/trusted/wf": true, "goop/trusted/interp": true, "goop/trusted/comb": true}
+var restricted = map[string]bool{"Reveal": true, "Concretize": true, "Seal": true, "Open": true, "NewCipher": true}
+
+// ingestOnly: phi constructors that mint a Sensitive with a caller-chosen policy.
+var ingestOnly = map[string]bool{"New": true, "AllowOnly": true}
+
+// restrictedFns are functions only certain packages may reference (by any spelling:
+// selector, dot-import, method value). allow lists permitted package-path prefixes.
+type restrictedFn struct {
+	code, msg string
+	allow     []string
+}
+
+var restrictedFns = func() map[string]restrictedFn {
+	m := map[string]restrictedFn{}
+	for n := range restricted {
+		m[phiPath+"."+n] = restrictedFn{"PHI003", "phi." + n + " lets PHI leave its policy container; only trusted packages (sinklib) may call it. Use a sinklib sink instead", nil}
+	}
+	for n := range ingestOnly {
+		m[phiPath+"."+n] = restrictedFn{"PHI005", "phi." + n + " mints a Sensitive value with a caller-chosen policy; only goop/ingest and goop/trusted may call it. Take the Sensitive value from the Event or an ingestion adapter", []string{"goop/ingest/"}}
+	}
+	m["goop/trusted/interp.NewFileStore"] = restrictedFn{"PHI003", "interp.NewFileStore persists PHI under a caller-supplied key; only goop/cmd and goop/services may construct it", []string{"goop/cmd/", "goop/services/"}}
+	return m
+}()
 var bannedImports = map[string]bool{"reflect": true, "unsafe": true, "plugin": true, "C": true}
 
 type diag struct {
@@ -74,29 +96,49 @@ func check(dir string) ([]diag, error) {
 	return checkAs(dir, modulePrefix+filepath.ToSlash(filepath.Clean(dir)))
 }
 
-// checkAs checks the package in dir as if its import path were path.
+// checkAs checks every package in dir (including _test.go files and external
+// _test packages) as if the main package's import path were path.
 func checkAs(dir, path string) ([]diag, error) {
 	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, dir, func(fi os.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
+	pkgs, err := parser.ParseDir(fset, dir, nil, 0)
 	if err != nil {
 		return nil, err
 	}
 	if trusted[path] {
 		return nil, nil
 	}
-	for _, p := range pkgs {
-		var files []*ast.File
-		for _, f := range p.Files {
-			files = append(files, f)
+	var names []string
+	for n := range pkgs {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var all []diag
+	for _, name := range names {
+		p := pkgs[name]
+		pp := path
+		if strings.HasSuffix(name, "_test") {
+			pp = path + "_test"
 		}
-		info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}}
+		var fnames []string
+		for fn := range p.Files {
+			fnames = append(fnames, fn)
+		}
+		sort.Strings(fnames)
+		var files, srcFiles []*ast.File
+		for _, fn := range fnames {
+			files = append(files, p.Files[fn])
+			if !strings.HasSuffix(fn, "_test.go") {
+				srcFiles = append(srcFiles, p.Files[fn])
+			}
+		}
+		info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}, Instances: map[*ast.Ident]types.Instance{}}
 		var typeErr error
 		conf := types.Config{Importer: importer.ForCompiler(fset, "source", nil), Error: func(e error) {
 			if typeErr == nil {
 				typeErr = e
 			}
 		}}
-		pkg, _ := conf.Check(path, fset, files, info)
+		pkg, _ := conf.Check(pp, fset, files, info)
 		if typeErr != nil {
 			return nil, typeErr
 		}
@@ -105,18 +147,18 @@ func checkAs(dir, path string) ([]diag, error) {
 			c.file(f)
 		}
 		if isAgentPkg(path) {
-			c.subset(files)
+			c.subset(srcFiles) // subset rules apply to shipped code, not tests
 		}
-		sort.Slice(c.diags, func(i, j int) bool {
-			a, b := c.diags[i].pos, c.diags[j].pos
-			if a.Filename != b.Filename {
-				return a.Filename < b.Filename
-			}
-			return a.Offset < b.Offset
-		})
-		return c.diags, nil
+		all = append(all, c.diags...)
 	}
-	return nil, nil
+	sort.Slice(all, func(i, j int) bool {
+		a, b := all[i].pos, all[j].pos
+		if a.Filename != b.Filename {
+			return a.Filename < b.Filename
+		}
+		return a.Offset < b.Offset
+	})
+	return all, nil
 }
 
 func (c *checker) report(n ast.Node, code, format string, args ...any) {
@@ -141,10 +183,8 @@ func (c *checker) file(f *ast.File) {
 		}
 		stack = append(stack, n)
 		switch n := n.(type) {
-		case *ast.SelectorExpr:
-			if fn, ok := c.info.Uses[n.Sel].(*types.Func); ok && fn.Pkg() != nil && fn.Pkg().Path() == phiPath && restricted[fn.Name()] {
-				c.report(n, "PHI003", "phi.%s lets PHI leave its policy container; only trusted packages (sinklib) may call it. Use a sinklib sink instead", fn.Name())
-			}
+		case *ast.Ident:
+			c.restrictedUse(n, stack)
 		case *ast.CallExpr:
 			c.call(n)
 		case *ast.AssignStmt:
@@ -154,17 +194,50 @@ func (c *checker) file(f *ast.File) {
 						c.erasure(n.Rhs[i], lt, "assignment")
 					}
 				}
+			} else if tup := tupleOf(c.info, n.Rhs); tup != nil && tup.Len() == len(n.Lhs) {
+				for i := range n.Lhs {
+					if lt := c.info.TypeOf(n.Lhs[i]); lt != nil {
+						c.erasureT(n.Rhs[0], tup.At(i).Type(), lt, "assignment")
+					}
+				}
 			}
 		case *ast.ValueSpec:
 			if n.Type != nil {
 				for _, v := range n.Values {
 					c.erasure(v, c.info.TypeOf(n.Type), "variable declaration")
 				}
+				if tup := tupleOf(c.info, n.Values); tup != nil {
+					for i := 0; i < tup.Len(); i++ {
+						c.erasureT(n.Values[0], tup.At(i).Type(), c.info.TypeOf(n.Type), "variable declaration")
+					}
+				}
+			} else if tup := tupleOf(c.info, n.Values); tup != nil && tup.Len() == len(n.Names) {
+				// untyped: destinations take the tuple types exactly, nothing to erase
 			}
 		case *ast.ReturnStmt:
-			if sig := enclosingSig(stack, c.info); sig != nil && sig.Results().Len() == len(n.Results) {
-				for i, r := range n.Results {
-					c.erasure(r, sig.Results().At(i).Type(), "return")
+			if sig := enclosingSig(stack, c.info); sig != nil {
+				if sig.Results().Len() == len(n.Results) {
+					for i, r := range n.Results {
+						c.erasure(r, sig.Results().At(i).Type(), "return")
+					}
+				} else if tup := tupleOf(c.info, n.Results); tup != nil && tup.Len() == sig.Results().Len() {
+					for i := 0; i < tup.Len(); i++ {
+						c.erasureT(n.Results[0], tup.At(i).Type(), sig.Results().At(i).Type(), "return")
+					}
+				}
+			}
+		case *ast.RangeStmt:
+			if n.Tok == token.ASSIGN {
+				kt, vt := rangeTypes(c.info.TypeOf(n.X))
+				if n.Key != nil && kt != nil {
+					if lt := c.info.TypeOf(n.Key); lt != nil {
+						c.erasureT(n.X, kt, lt, "range assignment")
+					}
+				}
+				if n.Value != nil && vt != nil {
+					if lt := c.info.TypeOf(n.Value); lt != nil {
+						c.erasureT(n.X, vt, lt, "range assignment")
+					}
 				}
 			}
 		case *ast.SendStmt:
@@ -176,6 +249,79 @@ func (c *checker) file(f *ast.File) {
 		}
 		return true
 	})
+}
+
+// tupleOf returns the result tuple when exprs is a single multi-value call.
+func tupleOf(info *types.Info, exprs []ast.Expr) *types.Tuple {
+	if len(exprs) != 1 {
+		return nil
+	}
+	t, _ := info.TypeOf(exprs[0]).(*types.Tuple)
+	if t == nil || t.Len() < 2 {
+		return nil
+	}
+	return t
+}
+
+func rangeTypes(t types.Type) (k, v types.Type) {
+	if t == nil {
+		return nil, nil
+	}
+	switch u := t.Underlying().(type) {
+	case *types.Slice:
+		return types.Typ[types.Int], u.Elem()
+	case *types.Array:
+		return types.Typ[types.Int], u.Elem()
+	case *types.Pointer:
+		if a, ok := u.Elem().Underlying().(*types.Array); ok {
+			return types.Typ[types.Int], a.Elem()
+		}
+	case *types.Map:
+		return u.Key(), u.Elem()
+	case *types.Chan:
+		return u.Elem(), nil
+	case *types.Basic:
+		if u.Info()&types.IsString != 0 {
+			return types.Typ[types.Int], types.Typ[types.Rune]
+		}
+	}
+	return nil, nil
+}
+
+// restrictedUse reports references to restricted functions under any spelling.
+func (c *checker) restrictedUse(id *ast.Ident, stack []ast.Node) {
+	c.genericInstance(id)
+	fn, ok := c.info.Uses[id].(*types.Func)
+	if !ok || fn.Pkg() == nil {
+		return
+	}
+	if sig, _ := fn.Type().(*types.Signature); sig != nil && sig.Recv() != nil {
+		return
+	}
+	r, ok := restrictedFns[fn.Pkg().Path()+"."+fn.Name()]
+	if !ok {
+		return
+	}
+	var node ast.Node = id
+	if len(stack) >= 2 {
+		if sel, ok := stack[len(stack)-2].(*ast.SelectorExpr); ok && sel.Sel == id {
+			node = sel
+		}
+	}
+	pos := c.fset.Position(node.Pos())
+	if r.code == "PHI005" && strings.HasSuffix(pos.Filename, "_test.go") {
+		return // tests may build fixtures; production code may not
+	}
+	cur := c.pkg.Path()
+	if trusted[strings.TrimSuffix(cur, "_test")] {
+		return
+	}
+	for _, a := range r.allow {
+		if strings.HasPrefix(cur, a) {
+			return
+		}
+	}
+	c.report(node, r.code, "%s", r.msg)
 }
 
 func enclosingSig(stack []ast.Node, info *types.Info) *types.Signature {
@@ -238,10 +384,14 @@ func (c *checker) composite(n *ast.CompositeLit) {
 }
 
 func (c *checker) erasure(e ast.Expr, dst types.Type, what string) {
+	c.erasureT(e, c.info.TypeOf(e), dst, what)
+}
+
+func (c *checker) erasureT(e ast.Expr, st, dst types.Type, what string) {
 	if dst == nil || !types.IsInterface(dst) || sealedTrusted(dst) {
 		return
 	}
-	if st := c.info.TypeOf(e); st != nil && containsPHI(st, map[types.Type]bool{}) {
+	if st != nil && containsPHI(st, map[types.Type]bool{}) {
 		c.report(e, "PHI002", "%s converts %s (contains phi.Sensitive) to %s, erasing the PHI type so no later check can see it. Keep the concrete type", what, c.ts(st), c.ts(dst))
 	}
 }
@@ -296,6 +446,13 @@ func (c *checker) call(n *ast.CallExpr) {
 	}
 	if id, ok := unparen(n.Fun).(*ast.Ident); ok {
 		if b, ok := c.info.Uses[id].(*types.Builtin); ok {
+			if b.Name() == "append" && len(n.Args) > 1 && !n.Ellipsis.IsValid() {
+				if sl, ok := c.info.TypeOf(n.Args[0]).Underlying().(*types.Slice); ok {
+					for _, a := range n.Args[1:] {
+						c.erasure(a, sl.Elem(), "append")
+					}
+				}
+			}
 			if b.Name() == "panic" || b.Name() == "print" || b.Name() == "println" {
 				for _, a := range n.Args {
 					if t := c.info.TypeOf(a); t != nil && containsPHI(t, map[types.Type]bool{}) {
@@ -329,30 +486,54 @@ func (c *checker) call(n *ast.CallExpr) {
 			psig = s
 		}
 	}
-	check := func(e ast.Expr, pt types.Type) {
-		t := c.info.TypeOf(e)
-		if t == nil || !containsPHI(t, map[types.Type]bool{}) {
+	check := func(e ast.Expr, t types.Type, pt types.Type) {
+		tp := false
+		if _, ok := t.(*types.TypeParam); ok {
+			tp = true
+		}
+		if t == nil || (!tp && !containsPHI(t, map[types.Type]bool{})) {
+			return
+		}
+		if tp && (isLit || fn == nil || dynamic || trusted[pkgPath] || strings.HasPrefix(pkgPath, modulePrefix)) {
 			return
 		}
 		switch {
 		case isLit:
-			c.erasure(e, pt, "call")
+			c.erasureT(e, t, pt, "call")
 		case fn == nil || dynamic:
 			c.report(e, "PHI001", "%s (contains phi.Sensitive) passed to %s: callee unknown at compile time, so flow cannot be verified", c.ts(t), name)
 		case trusted[pkgPath]:
 		case strings.HasPrefix(pkgPath, modulePrefix):
-			c.erasure(e, pt, "call to "+name)
+			c.erasureT(e, t, pt, "call to "+name)
 		default:
+			if tp {
+				if pt == nil || !types.IsInterface(pt) {
+					return
+				}
+				c.report(e, "PHI001", "%s (type parameter, may carry PHI) passed to untrusted %s. Keep PHI-typed values out of generic code that prints", c.ts(t), name)
+				return
+			}
 			c.report(e, "PHI001", "%s (contains phi.Sensitive) passed to untrusted %s. PHI may only leave via sinklib", c.ts(t), name)
 		}
 	}
 	if sel, ok := unparen(n.Fun).(*ast.SelectorExpr); ok {
-		if s := c.info.Selections[sel]; s != nil && s.Kind() == types.MethodVal {
-			check(sel.X, nil)
+		if s := c.info.Selections[sel]; s != nil {
+			switch s.Kind() {
+			case types.MethodVal:
+				check(sel.X, c.info.TypeOf(sel.X), nil)
+			case types.MethodExpr:
+				psig = sig // receiver is the first parameter
+			}
 		}
 	}
+	if tup := tupleOf(c.info, n.Args); tup != nil {
+		for j := 0; j < tup.Len(); j++ {
+			check(n.Args[0], tup.At(j).Type(), paramType(psig, j, n.Ellipsis.IsValid()))
+		}
+		return
+	}
 	for i, a := range n.Args {
-		check(a, paramType(psig, i, n.Ellipsis.IsValid()))
+		check(a, c.info.TypeOf(a), paramType(psig, i, n.Ellipsis.IsValid()))
 	}
 }
 
@@ -364,9 +545,27 @@ func containsPHI(t types.Type, seen map[types.Type]bool) bool {
 	switch t := t.(type) {
 	case *types.Alias:
 		return containsPHI(types.Unalias(t), seen)
+	case *types.Tuple:
+		for i := 0; i < t.Len(); i++ {
+			if containsPHI(t.At(i).Type(), seen) {
+				return true
+			}
+		}
+	case *types.Signature:
+		return containsPHI(t.Params(), seen) || containsPHI(t.Results(), seen)
 	case *types.Named:
 		if o := t.Obj(); o.Pkg() != nil && o.Pkg().Path() == phiPath && o.Name() == "Sensitive" {
 			return true
+		}
+		if sealedTrusted(t) {
+			return true // wf.Event / wf.Effect values may carry PHI
+		}
+		if st, ok := t.Underlying().(*types.Struct); ok { // type N phi.Sensitive[T] keeps the guts
+			for i := 0; i < st.NumFields(); i++ {
+				if n, ok := types.Unalias(st.Field(i).Type()).(*types.Named); ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == phiPath {
+					return true
+				}
+			}
 		}
 		for i := 0; i < t.TypeArgs().Len(); i++ {
 			if containsPHI(t.TypeArgs().At(i), seen) {
@@ -412,4 +611,24 @@ func sealedTrusted(t types.Type) bool {
 		}
 	}
 	return false
+}
+
+// genericInstance flags instantiating an untrusted generic *type* with a PHI-bearing
+// type argument: inside its methods the value is a bare type parameter, which the
+// type-shape analysis cannot follow (red-team miss: Box[P].Show prints a T field).
+func (c *checker) genericInstance(id *ast.Ident) {
+	inst, ok := c.info.Instances[id]
+	if !ok {
+		return
+	}
+	tn, ok := c.info.Uses[id].(*types.TypeName)
+	if !ok || tn.Pkg() == nil || trusted[tn.Pkg().Path()] {
+		return
+	}
+	for i := 0; i < inst.TypeArgs.Len(); i++ {
+		if containsPHI(inst.TypeArgs.At(i), map[types.Type]bool{}) {
+			c.report(id, "PHI002", "generic type %s instantiated with PHI-bearing %s; its methods see a bare type parameter and cannot be checked. Use a concrete type", id.Name, c.ts(inst.TypeArgs.At(i)))
+			return
+		}
+	}
 }

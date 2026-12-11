@@ -8,11 +8,11 @@ import (
 
 type P struct{ N phi.Sensitive[string] }
 
-// Box is generic; inside its methods the field has type T, which phicheck
-// does not treat as PHI-bearing.
+// Box is generic; inside its methods the field has type T. phicheck flags
+// printing T and instantiating Box with a PHI-bearing type argument.
 type Box[T any] struct{ v T }
 
-func (b Box[T]) Show()    { fmt.Println(b.v) } // MISSED
-func (b Box[T]) Any() any { return b.v }       // MISSED
+func (b Box[T]) Show()    { fmt.Println(b.v) } // want PHI001
+func (b Box[T]) Any() any { return b.v }
 
-func a(p P) { Box[P]{v: p}.Show() }
+func a(p P) { Box[P]{v: p}.Show() } // want PHI002

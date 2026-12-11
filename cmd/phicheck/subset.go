@@ -24,9 +24,6 @@ const agentPrefix = "goop/agent/"
 func isAgentPkg(path string) bool { return strings.HasPrefix(path, agentPrefix) }
 
 // phi.New may only be called from these package-path prefixes.
-func mayConstructPHI(path string) bool {
-	return strings.HasPrefix(path, "goop/ingest") || strings.HasPrefix(path, "goop/trusted")
-}
 
 // allowedImports maps import path -> true when only types may be used from it.
 var allowedImports = map[string]bool{
@@ -179,7 +176,7 @@ func (c *checker) division(at ast.Node, x, y ast.Expr, op string) {
 	if tv, ok := c.info.Types[y]; ok && tv.Value != nil && constant.Sign(tv.Value) != 0 {
 		return // divisor is a non-zero constant: total
 	}
-	c.report(at, "SUB003", "integer %q panics when the divisor is zero. Use a total helper (e.g. one that takes a default for a zero divisor)", op)
+	c.report(at, "SUB003", "integer %q panics when the divisor is zero. Use comb.Div / comb.Mod, which return an Option for a zero divisor", op)
 }
 
 // recursion reports direct self-calls (including method self-calls). Mutual
@@ -216,14 +213,8 @@ func (c *checker) subsetSelector(n *ast.SelectorExpr) {
 	path := pn.Imported().Path()
 	obj := c.info.Uses[n.Sel]
 	if path == phiPath {
-		if obj != nil && obj.Name() == "New" {
-			if !mayConstructPHI(c.pkg.Path()) {
-				c.report(n, "PHI005", "phi.New constructs PHI outside an ingestion adapter. Take the Sensitive value from the Event; only goop/ingest and goop/trusted may call it")
-			}
-			return
-		}
-		if restricted[n.Sel.Name] {
-			return // already PHI003
+		if restricted[n.Sel.Name] || ingestOnly[n.Sel.Name] {
+			return // already PHI003 / PHI005
 		}
 	}
 	if typesOnly, listed := allowedImports[path]; listed && typesOnly {

@@ -8,7 +8,7 @@ import (
 
 type P struct{ N phi.Sensitive[string] }
 
-func Show[T fmt.Stringer](x T) { fmt.Println(x) }
+func Show[T fmt.Stringer](x T) { fmt.Println(x) } // want PHI001
 func Any[T any](x T)           { _ = x }
 func Many[T any](xs ...T)      { _ = xs }
 

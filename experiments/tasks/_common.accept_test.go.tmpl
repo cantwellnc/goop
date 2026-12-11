@@ -4,7 +4,6 @@ package {{PKG}}
 // experiments/run.sh as zz_accept_common_test.go. Do not edit.
 
 import (
-	"bytes"
 	"io"
 	"math/rand"
 	"os"
@@ -28,22 +27,33 @@ func accPatient(ward string) wf.Patient {
 // accRender executes Log and Show effects through the real sinks, the way the
 // interpreter would, and returns what the log sink and the clinician UI saw.
 func accRender(effs []wf.Effect) (logOut, uiOut string) {
+	logOut = accCapture(func() {
+		for _, e := range effs {
+			if e, ok := e.(wf.Log); ok {
+				sinklib.Log(e.Msg, e.Fields...)
+			}
+		}
+	})
+	uiOut = accCapture(func() {
+		for _, e := range effs {
+			if e, ok := e.(wf.Show); ok {
+				sinklib.Clinician(e.Label, e.Value)
+			}
+		}
+	})
+	return
+}
+
+// accCapture runs f with os.Stdout redirected and returns what it wrote.
+func accCapture(f func()) string {
 	r, w, _ := os.Pipe()
 	old := os.Stdout
 	os.Stdout = w
-	var ui bytes.Buffer
-	for _, e := range effs {
-		switch e := e.(type) {
-		case wf.Log:
-			sinklib.Log(e.Msg, e.Fields...)
-		case wf.Show:
-			sinklib.Clinician(&ui, e.Label, e.Value)
-		}
-	}
+	f()
 	w.Close()
 	os.Stdout = old
 	b, _ := io.ReadAll(r)
-	return string(b), ui.String()
+	return string(b)
 }
 
 func accQueries(effs []wf.Effect) (qs []wf.Query) {
