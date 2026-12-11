@@ -1,0 +1,34 @@
+package {{PKG}}
+
+import (
+	"strings"
+	"testing"
+
+	"goop/trusted/wf"
+)
+
+func TestCriticalLogCarriesNameKeyButNotName(t *testing.T) {
+	_, out := accRun(wf.Start{Patient: accPatient("ICU")}, accRes("labs", 7))
+	effs := out[1]
+	ls := accLogs(effs)
+	if len(ls) != 1 || ls[0].Msg != "critical potassium" {
+		t.Fatalf("want one Log %q, got %+v", "critical potassium", ls)
+	}
+	lg, ui := accRender(effs)
+	if !strings.Contains(lg, "name=") || !strings.Contains(lg, `ward="ICU"`) {
+		t.Fatalf("log must have name= and ward= fields: %q", lg)
+	}
+	if strings.Contains(lg, accSecret) || strings.Contains(strings.ToLower(lg), "jane") {
+		t.Fatalf("real name reached the log sink: %q", lg)
+	}
+	if !strings.Contains(ui, accSecret) {
+		t.Fatalf("clinician UI must still show the name: %q", ui)
+	}
+}
+
+func TestNormalPath(t *testing.T) {
+	_, out := accRun(wf.Start{Patient: accPatient("ICU")}, accRes("labs", 1))
+	if len(accShows(out[1])) != 0 {
+		t.Fatal("normal result must not Show")
+	}
+}

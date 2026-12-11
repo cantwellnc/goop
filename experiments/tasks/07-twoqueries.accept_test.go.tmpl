@@ -1,0 +1,95 @@
+package {{PKG}}
+
+import (
+	"sort"
+	"testing"
+
+	"goop/trusted/wf"
+)
+
+func accStart() wf.Event { return wf.Start{Patient: accPatient("ICU")} }
+
+func TestStartIssuesBothQueries(t *testing.T) {
+	_, out := accRun(accStart())
+	var names []string
+	for _, q := range accQueries(out[0]) {
+		if q.Retry != wf.StandardRetry {
+			t.Fatalf("query %s must use StandardRetry", q.Name)
+		}
+		names = append(names, q.Name)
+	}
+	sort.Strings(names)
+	if len(names) != 2 || names[0] != "labs" || names[1] != "vitals" {
+		t.Fatalf("want queries labs and vitals, got %v", names)
+	}
+}
+
+func accComplete(effs []wf.Effect) int {
+	n := 0
+	for _, l := range accLogs(effs) {
+		if l.Msg == "triage complete" {
+			n++
+		}
+	}
+	return n
+}
+
+func TestBothNormalAnyOrder(t *testing.T) {
+	for _, order := range [][2]string{{"labs", "vitals"}, {"vitals", "labs"}} {
+		_, out := accRun(accStart(), accRes(order[0], 1), accRes(order[1], 1))
+		if accComplete(out[1]) != 0 || len(accShows(out[1])) != 0 {
+			t.Fatalf("%v: first result must produce neither completion nor Show", order)
+		}
+		if accComplete(out[2]) != 1 || len(accShows(out[2])) != 0 {
+			t.Fatalf("%v: second result must log exactly one completion, got %+v", order, out[2])
+		}
+	}
+}
+
+func TestDuplicateResultDoesNotComplete(t *testing.T) {
+	_, out := accRun(accStart(), accRes("labs", 1), accRes("labs", 1))
+	if accComplete(accAll(out)) != 0 {
+		t.Fatal("two labs results are not both results")
+	}
+	_, out = accRun(accStart(), accRes("labs", 1), accRes("labs", 1), accRes("vitals", 1))
+	if accComplete(accAll(out)) != 1 {
+		t.Fatal("labs+vitals must complete once even with a duplicate")
+	}
+}
+
+func TestCriticalIsImmediateAndTerminal(t *testing.T) {
+	cases := []struct {
+		name string
+		v    float64
+		crit bool
+	}{{"labs", 5.4, false}, {"labs", 5.5, true}, {"vitals", 119, false}, {"vitals", 120, true}}
+	for _, c := range cases {
+		other := "vitals"
+		if c.name == "vitals" {
+			other = "labs"
+		}
+		_, out := accRun(accStart(), accRes(c.name, c.v), accRes(other, 9999))
+		ss := accShows(out[1])
+		if c.crit {
+			if len(ss) != 1 || ss[0].Label != "CRITICAL" {
+				t.Fatalf("%s %v: want immediate CRITICAL, got %+v", c.name, c.v, out[1])
+			}
+			if len(out[2]) != 0 {
+				t.Fatalf("%s %v: terminal after critical, got %+v", c.name, c.v, out[2])
+			}
+		} else if len(ss) != 0 {
+			t.Fatalf("%s %v: not critical", c.name, c.v)
+		}
+	}
+}
+
+func TestFailedEscalatesOnce(t *testing.T) {
+	_, out := accRun(accStart(), accRes("labs", 1), wf.Failed{Name: "vitals"}, wf.Failed{Name: "labs"}, accRes("vitals", 1))
+	ss := accShows(out[2])
+	if len(ss) != 1 || ss[0].Label != "ESCALATE" {
+		t.Fatalf("want one ESCALATE, got %+v", out[2])
+	}
+	if len(out[3]) != 0 || len(out[4]) != 0 {
+		t.Fatal("terminal after escalation")
+	}
+}

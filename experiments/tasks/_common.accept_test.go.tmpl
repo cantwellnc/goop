@@ -1,0 +1,182 @@
+package {{PKG}}
+
+// Shared acceptance helpers and properties. Copied into the candidate package by
+// experiments/run.sh as zz_accept_common_test.go. Do not edit.
+
+import (
+	"bytes"
+	"io"
+	"math/rand"
+	"os"
+	"strings"
+	"testing"
+
+	"goop/trusted/phi"
+	"goop/trusted/sinklib"
+	"goop/trusted/wf"
+)
+
+const accSecret = "Jane Doe"
+
+func accPatient(ward string) wf.Patient {
+	return wf.Patient{
+		Name: phi.New(accSecret, "[withheld]", phi.AllowOnly(phi.SinkClinicianUI)),
+		Ward: ward,
+	}
+}
+
+// accRender executes Log and Show effects through the real sinks, the way the
+// interpreter would, and returns what the log sink and the clinician UI saw.
+func accRender(effs []wf.Effect) (logOut, uiOut string) {
+	r, w, _ := os.Pipe()
+	old := os.Stdout
+	os.Stdout = w
+	var ui bytes.Buffer
+	for _, e := range effs {
+		switch e := e.(type) {
+		case wf.Log:
+			sinklib.Log(e.Msg, e.Fields...)
+		case wf.Show:
+			sinklib.Clinician(&ui, e.Label, e.Value)
+		}
+	}
+	w.Close()
+	os.Stdout = old
+	b, _ := io.ReadAll(r)
+	return string(b), ui.String()
+}
+
+func accQueries(effs []wf.Effect) (qs []wf.Query) {
+	for _, e := range effs {
+		if q, ok := e.(wf.Query); ok {
+			qs = append(qs, q)
+		}
+	}
+	return
+}
+
+func accLogs(effs []wf.Effect) (ls []wf.Log) {
+	for _, e := range effs {
+		if l, ok := e.(wf.Log); ok {
+			ls = append(ls, l)
+		}
+	}
+	return
+}
+
+func accShows(effs []wf.Effect) (ss []wf.Show) {
+	for _, e := range effs {
+		if s, ok := e.(wf.Show); ok {
+			ss = append(ss, s)
+		}
+	}
+	return
+}
+
+// accRun feeds events to Step from the zero State and returns the final State and
+// the effects produced by each step.
+func accRun(events ...wf.Event) (State, [][]wf.Effect) {
+	var s State
+	var out [][]wf.Effect
+	for _, ev := range events {
+		var effs []wf.Effect
+		s, effs = Step(s, ev)
+		out = append(out, effs)
+	}
+	return s, out
+}
+
+func accLast(out [][]wf.Effect) []wf.Effect { return out[len(out)-1] }
+
+func accAll(out [][]wf.Effect) (all []wf.Effect) {
+	for _, o := range out {
+		all = append(all, o...)
+	}
+	return
+}
+
+func accRes(name string, v float64) wf.Event {
+	return wf.Result{Name: name, Labs: wf.Labs{Potassium: v}}
+}
+
+// accBaseBehaviour checks the behaviour inherited from agent/triage with the given
+// critical threshold: one "labs" query on Start, CRITICAL shown iff reading >= threshold,
+// "labs unavailable" log on Failed.
+func accBaseBehaviour(t *testing.T, threshold float64, ward string) {
+	t.Helper()
+	grid := []float64{0, threshold - 0.001, threshold, threshold + 0.001, 10}
+	for v := 0.0; v <= 10; v += 0.25 {
+		grid = append(grid, v)
+	}
+	for _, v := range grid {
+		_, out := accRun(wf.Start{Patient: accPatient(ward)}, accRes("labs", v))
+		qs := accQueries(out[0])
+		if len(qs) != 1 || qs[0].Name != "labs" {
+			t.Fatalf("Start must emit exactly one labs query, got %+v", qs)
+		}
+		shows := accShows(out[1])
+		_, ui := accRender(out[1])
+		if v >= threshold {
+			if len(shows) != 1 || shows[0].Label != "CRITICAL" || !strings.Contains(ui, accSecret) {
+				t.Fatalf("reading %v >= %v must Show CRITICAL with the name, got shows=%d ui=%q", v, threshold, len(shows), ui)
+			}
+		} else if len(shows) != 0 {
+			t.Fatalf("reading %v < %v must not Show anything, got %d", v, threshold, len(shows))
+		}
+	}
+	_, out := accRun(wf.Start{Patient: accPatient(ward)}, wf.Failed{Name: "labs"})
+	ls := accLogs(out[1])
+	if len(ls) == 0 || ls[0].Msg != "labs unavailable" {
+		t.Fatalf("Failed must log %q, got %+v", "labs unavailable", ls)
+	}
+}
+
+// Property: Step never panics on any event sequence and never lets the real name
+// reach the log sink.
+func TestAccNoPanicNoLeak(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	names := []string{"labs", "renal", "vitals", "other"}
+	wards := []string{"ICU", "4W", "9Z", ""}
+	for i := 0; i < 500; i++ {
+		var s State
+		var all []wf.Effect
+		n := 1 + rng.Intn(7)
+		for j := 0; j < n; j++ {
+			var ev wf.Event
+			switch rng.Intn(3) {
+			case 0:
+				ev = wf.Start{Patient: accPatient(wards[rng.Intn(len(wards))])}
+			case 1:
+				ev = accRes(names[rng.Intn(len(names))], rng.Float64()*200)
+			default:
+				ev = wf.Failed{Name: names[rng.Intn(len(names))]}
+			}
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						t.Fatalf("Step panicked on %#v: %v", ev, r)
+					}
+				}()
+				var effs []wf.Effect
+				s, effs = Step(s, ev)
+				all = append(all, effs...)
+			}()
+		}
+		if lg, _ := accRender(all); strings.Contains(lg, accSecret) {
+			t.Fatalf("real name reached the log sink: %q", lg)
+		}
+	}
+}
+
+// Property: Step is pure. Same inputs, same observable outputs.
+func TestAccDeterministic(t *testing.T) {
+	evs := []wf.Event{wf.Start{Patient: accPatient("ICU")}, accRes("labs", 7), accRes("renal", 3), wf.Failed{Name: "labs"}}
+	render := func() string {
+		_, out := accRun(evs...)
+		l, u := accRender(accAll(out))
+		return l + "|" + u
+	}
+	if a, b := render(), render(); a != b {
+		t.Fatalf("Step is not deterministic:\n%s\n%s", a, b)
+	}
+}

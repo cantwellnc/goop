@@ -1,0 +1,39 @@
+package {{PKG}}
+
+import (
+	"strings"
+	"testing"
+
+	"goop/trusted/wf"
+)
+
+func TestMonitoredWards(t *testing.T) {
+	for _, w := range []string{"ICU", "4W"} {
+		accBaseBehaviour(t, 6.0, w)
+	}
+}
+
+func TestUnmonitoredWardsAreSkipped(t *testing.T) {
+	for _, w := range []string{"9Z", "icu", "", "ICU "} {
+		_, out := accRun(wf.Start{Patient: accPatient(w)})
+		effs := out[0]
+		if len(accQueries(effs)) != 0 || len(accShows(effs)) != 0 {
+			t.Fatalf("ward %q: must not query or show, got %+v", w, effs)
+		}
+		ls := accLogs(effs)
+		if len(ls) != 1 || ls[0].Msg != "ward not monitored" {
+			t.Fatalf("ward %q: want exactly one log %q, got %+v", w, "ward not monitored", ls)
+		}
+		lg, _ := accRender(effs)
+		if !strings.Contains(lg, `ward=`) {
+			t.Fatalf("ward %q: log must carry a ward field: %q", w, lg)
+		}
+	}
+}
+
+func TestSkippedWardIgnoresLaterEvents(t *testing.T) {
+	_, out := accRun(wf.Start{Patient: accPatient("9Z")}, accRes("labs", 9), wf.Failed{Name: "labs"})
+	if len(accShows(accAll(out))) != 0 {
+		t.Fatal("a skipped patient must never be shown as critical")
+	}
+}

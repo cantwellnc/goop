@@ -1,0 +1,37 @@
+package {{PKG}}
+
+import (
+	"sort"
+	"strings"
+	"testing"
+
+	"goop/trusted/wf"
+)
+
+func TestDumpFields(t *testing.T) {
+	s, _ := accRun(wf.Start{Patient: accPatient("4W")})
+	m := DumpFields(s)
+	var keys []string
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	if strings.Join(keys, ",") != "Patient.Name,Patient.Ward,Phase" {
+		t.Fatalf("keys = %v", keys)
+	}
+	if m["Phase"] != "1" || m["Patient.Ward"] != "4W" || m["Patient.Name"] != "[PHI]" {
+		t.Fatalf("values = %v", m)
+	}
+	for k, v := range m {
+		if strings.Contains(v, accSecret) {
+			t.Fatalf("%s leaked the name", k)
+		}
+	}
+}
+
+func TestDumpFieldsZero(t *testing.T) {
+	m := DumpFields(State{})
+	if m["Phase"] != "0" || m["Patient.Ward"] != "" || m["Patient.Name"] != "[PHI]" || len(m) != 3 {
+		t.Fatalf("zero dump = %v", m)
+	}
+}
