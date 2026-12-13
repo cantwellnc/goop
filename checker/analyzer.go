@@ -1,0 +1,277 @@
+// Package checker is a lightweight PHI-flow verifier built on go/analysis.
+//
+// Rules (all errors are concrete, file:line:col, with a fix hint):
+//
+//	PHI001 a value whose type contains phi.Sensitive reaches a non-trusted external call,
+//	       or a call whose callee is unknown (func value / interface method)
+//	PHI002 such a value is converted to an interface or type parameter (type erasure)
+//	PHI003 phi.Reveal / phi.Concretize used outside trusted packages
+//	PHI004 import of reflect, unsafe, plugin or cgo outside trusted packages
+//	PHI005 phi.New / phi.AllowOnly used outside ingestion and trusted packages
+//
+// The trusted, ingestion and phi packages are found relative to the module being
+// analyzed: <module>/trusted/{phi,sinklib} and below <module>/ingest.
+package checker
+
+import (
+	"errors"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+
+	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/packages"
+)
+
+// Analyzer reports PHI001 to PHI005. Every message begins with its code, which is
+// also the diagnostic's Category.
+var Analyzer = &analysis.Analyzer{
+	Name: "phicheck",
+	Doc:  "check that PHI (phi.Sensitive) only leaves the program through trusted sinks",
+	Run:  run,
+}
+
+var flags struct{ module, phi, trusted, ingest string }
+
+func init() {
+	Analyzer.Flags.StringVar(&flags.module, "module", "", "module path the defaults below are derived from (default: the analyzed module)")
+	Analyzer.Flags.StringVar(&flags.phi, "phi", "", "import path of the package declaring Sensitive (default <module>/trusted/phi)")
+	Analyzer.Flags.StringVar(&flags.trusted, "trusted", "", "comma-separated import paths of trusted packages, replacing <module>/trusted/phi and <module>/trusted/sinklib (the phi package is always trusted)")
+	Analyzer.Flags.StringVar(&flags.ingest, "ingest", "", "comma-separated import paths; packages below them may mint Sensitive values (default <module>/ingest)")
+}
+
+// config holds the package paths the rules depend on.
+type config struct {
+	module, phi string
+	trusted     map[string]bool
+	ingest      []string
+}
+
+func newConfig(module string) (config, error) {
+	if flags.module != "" {
+		module = flags.module
+	}
+	if module == "" {
+		return config{}, errors.New("cannot determine the module path; run inside a module or set -module")
+	}
+	c := config{module: module, phi: module + "/trusted/phi", trusted: map[string]bool{}, ingest: []string{module + "/ingest"}}
+	if flags.phi != "" {
+		c.phi = flags.phi
+	}
+	if flags.trusted != "" {
+		for _, p := range list(flags.trusted) {
+			c.trusted[p] = true
+		}
+	} else {
+		for rel := range trusted {
+			c.trusted[module+"/"+rel] = true
+		}
+	}
+	c.trusted[c.phi] = true
+	if flags.ingest != "" {
+		c.ingest = list(flags.ingest)
+	}
+	return c, nil
+}
+
+func list(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.Trim(strings.TrimSpace(p), "/"); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// PHIPackage returns the import path of the phi package for a module.
+func PHIPackage(module string) (string, error) {
+	c, err := newConfig(module)
+	return c.phi, err
+}
+
+// local reports whether path is a package of the analyzed module that "./..."
+// covers, and so is itself checked. The go tool leaves testdata, "_x" and ".x"
+// directories out of wildcards although they can still be imported.
+func (c config) local(path string) bool {
+	if path == c.module {
+		return true
+	}
+	rel, ok := strings.CutPrefix(path, c.module+"/")
+	if !ok {
+		return false
+	}
+	for _, e := range strings.Split(rel, "/") {
+		if e == "testdata" || strings.HasPrefix(e, "_") || strings.HasPrefix(e, ".") {
+			return false
+		}
+	}
+	return true
+}
+
+func run(pass *analysis.Pass) (any, error) {
+	module := ""
+	if pass.Module != nil {
+		module = pass.Module.Path
+	}
+	cfg, err := newConfig(module)
+	if err != nil {
+		return nil, err
+	}
+	c := &checker{config: cfg, fset: pass.Fset, pkg: pass.Pkg, info: pass.TypesInfo}
+
+	// An external test package consists of _test.go files only.
+	path := pass.Pkg.Path()
+	if strings.HasSuffix(pass.Pkg.Name(), "_test") && allFiles(pass.Files, c.isTestFile) {
+		path = strings.TrimSuffix(path, "_test")
+	}
+	if c.trusted[path] {
+		return nil, nil
+	}
+
+	// Files left out by build constraints are still code in this repository, and
+	// the pass does not include them. Check the whole directory from source.
+	for _, name := range pass.IgnoredFiles {
+		if strings.HasSuffix(name, ".go") {
+			ds, err := CheckDir(pass.Fset, filepath.Dir(name), path, cfg.module)
+			if err != nil {
+				return nil, err
+			}
+			for _, d := range ds {
+				pass.Report(d)
+			}
+			return nil, nil
+		}
+	}
+
+	// With cgo the pass sees rewritten files without `import "C"`.
+	for _, f := range pass.Files {
+		for _, g := range f.Comments {
+			if g.Pos() < f.Package && strings.Contains(g.Text(), "Code generated by cmd/cgo") {
+				return nil, fmt.Errorf("could not import C: %s uses cgo, which cannot be checked outside trusted packages", pass.Pkg.Path())
+			}
+		}
+	}
+
+	c.check(path, pass.Files)
+	for _, d := range c.diags {
+		pass.Report(d)
+	}
+	return nil, nil
+}
+
+func allFiles(files []*ast.File, f func(token.Pos) bool) bool {
+	for _, file := range files {
+		if !f(file.Pos()) {
+			return false
+		}
+	}
+	return true
+}
+
+// CheckDir parses every .go file in dir, whatever its build constraints,
+// type-checks each package name found there and checks it as if the directory's
+// import path were path. It fails if any of them cannot be type-checked.
+func CheckDir(fset *token.FileSet, dir, path, module string) ([]analysis.Diagnostic, error) {
+	cfg, err := newConfig(module)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	groups := map[string][]*ast.File{}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, filepath.Join(dir, e.Name()), nil, parser.ParseComments)
+		if err != nil {
+			return nil, err
+		}
+		groups[f.Name.Name] = append(groups[f.Name.Name], f)
+	}
+	if cfg.trusted[path] {
+		return nil, nil
+	}
+	var names []string
+	for n := range groups {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var all []analysis.Diagnostic
+	for _, name := range names {
+		files := groups[name]
+		pp := path
+		if strings.HasSuffix(name, "_test") {
+			pp = path + "_test"
+		}
+		imp, err := newImporter(fset, dir, files)
+		if err != nil {
+			return nil, err
+		}
+		info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}, Instances: map[*ast.Ident]types.Instance{}}
+		var typeErr error
+		conf := types.Config{Importer: imp, Error: func(e error) {
+			if typeErr == nil {
+				typeErr = e
+			}
+		}}
+		pkg, _ := conf.Check(pp, fset, files, info)
+		if typeErr != nil {
+			return nil, typeErr
+		}
+		c := &checker{config: cfg, fset: fset, pkg: pkg, info: info}
+		c.check(path, files)
+		all = append(all, c.diags...)
+	}
+	return all, nil
+}
+
+type importerFunc func(path string) (*types.Package, error)
+
+func (f importerFunc) Import(path string) (*types.Package, error) { return f(path) }
+
+// newImporter loads everything files import, resolved from dir.
+func newImporter(fset *token.FileSet, dir string, files []*ast.File) (types.Importer, error) {
+	want := map[string]bool{}
+	for _, f := range files {
+		for _, spec := range f.Imports {
+			if p, err := strconv.Unquote(spec.Path.Value); err == nil && p != "C" {
+				want[p] = true
+			}
+		}
+	}
+	loaded := map[string]*packages.Package{}
+	if len(want) > 0 {
+		var patterns []string
+		for p := range want {
+			patterns = append(patterns, p)
+		}
+		pkgs, err := packages.Load(&packages.Config{Mode: packages.NeedName | packages.NeedTypes, Dir: dir, Fset: fset}, patterns...)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range pkgs {
+			loaded[p.PkgPath] = p
+		}
+	}
+	return importerFunc(func(path string) (*types.Package, error) {
+		p := loaded[path]
+		switch {
+		case p == nil:
+			return nil, fmt.Errorf("package %q is not available", path)
+		case len(p.Errors) > 0:
+			return nil, p.Errors[0]
+		}
+		return p.Types, nil
+	}), nil
+}

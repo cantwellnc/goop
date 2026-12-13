@@ -1,637 +1,393 @@
-// phicheck: lightweight PHI-flow verifier (stdlib only: go/types + source importer).
+// phicheck drives the checker package over package patterns, or as a vet tool:
 //
-// Rules (all errors are concrete, file:line:col, with a fix hint):
+//	phicheck [flags] ./...
+//	go vet -vettool=$(which phicheck) ./...
 //
-//	PHI001 a value whose type contains phi.Sensitive reaches a non-trusted external call,
-//	       or a call whose callee is unknown (func value / interface method)
-//	PHI002 such a value is converted to an interface or type parameter (type erasure)
-//	PHI003 phi.Reveal / phi.Concretize used outside trusted packages
-//	PHI004 import of reflect, unsafe, plugin or cgo outside trusted packages
-//	PHI005 phi.New / phi.AllowOnly used outside ingestion and trusted packages
+// Exit status: 0 clean, 1 diagnostics, 2 something could not be checked.
 package main
 
 import (
+	"encoding/json"
+	"errors"
+	"flag"
 	"fmt"
-	"go/ast"
-	"go/importer"
-	"go/parser"
 	"go/token"
-	"go/types"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
+
+	"golang.org/x/tools/go/analysis"
+	analysischecker "golang.org/x/tools/go/analysis/checker"
+	"golang.org/x/tools/go/analysis/unitchecker"
+	"golang.org/x/tools/go/packages"
+
+	"goop/checker"
 )
 
-const (
-	modulePrefix = "goop/"
-	phiPath      = "goop/trusted/phi"
-)
-
-// trusted packages may receive PHI and are not checked. Optional rule sets add to it from init().
-var trusted = map[string]bool{"goop/trusted/phi": true, "goop/trusted/sinklib": true}
-
-// extraRules run after the PHI rules on each package's non-test files. Optional
-// rule sets register here from init(), so adding one does not edit this file.
-var extraRules []func(c *checker, path string, files []*ast.File)
-var restricted = map[string]bool{"Reveal": true, "Concretize": true}
-
-// ingestOnly: phi constructors that mint a Sensitive with a caller-chosen policy.
-var ingestOnly = map[string]bool{"New": true, "AllowOnly": true}
-
-// restrictedFns are functions only certain packages may reference (by any spelling:
-// selector, dot-import, method value). allow lists permitted package-path prefixes.
-type restrictedFn struct {
-	code, msg string
-	allow     []string
-}
-
-var restrictedFns = func() map[string]restrictedFn {
-	m := map[string]restrictedFn{}
-	for n := range restricted {
-		m[phiPath+"."+n] = restrictedFn{"PHI003", "phi." + n + " lets PHI leave its policy container; only trusted packages (sinklib) may call it. Use a sinklib sink instead", nil}
-	}
-	for n := range ingestOnly {
-		m[phiPath+"."+n] = restrictedFn{"PHI005", "phi." + n + " mints a Sensitive value with a caller-chosen policy; only goop/ingest and goop/trusted may call it. Take the Sensitive value from the Event or an ingestion adapter", []string{"goop/ingest/"}}
-	}
-	return m
-}()
-var bannedImports = map[string]bool{"reflect": true, "unsafe": true, "plugin": true, "C": true}
-
-type diag struct {
-	pos       token.Position
-	code, msg string
-}
-
-type checker struct {
-	fset  *token.FileSet
-	pkg   *types.Package
-	info  *types.Info
-	diags []diag
-}
+// tags is the standalone -tags flag. unitchecker registers its own, so this one is
+// only registered outside vet mode.
+var tags string
 
 func main() {
-	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: phicheck <pkgdir>...")
+	if vetProtocol(os.Args[1:]) {
+		vet()
+	}
+	flag.StringVar(&tags, "tags", "", "comma-separated build tags")
+	checker.Analyzer.Flags.VisitAll(func(f *flag.Flag) { flag.Var(f.Value, f.Name, f.Usage) })
+	flag.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: phicheck [flags] <package pattern or dir>...")
+		flag.PrintDefaults()
+	}
+	flag.Parse()
+	if flag.NArg() == 0 {
+		flag.Usage()
 		os.Exit(2)
 	}
-	failed := false
-	for _, dir := range os.Args[1:] {
-		ds, err := check(dir)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "%s: %v\n", dir, err)
-			os.Exit(2)
-		}
-		for _, d := range ds {
-			fmt.Printf("%s:%d:%d: %s %s\n", d.pos.Filename, d.pos.Line, d.pos.Column, d.code, d.msg)
-		}
-		if len(ds) > 0 {
-			failed = true
-		}
+	ds, err := check(flag.Args()...)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "phicheck:", err)
+		os.Exit(2)
 	}
-	if failed {
+	wd, _ := os.Getwd()
+	for _, d := range ds {
+		if rel, err := filepath.Rel(wd, d.pos.Filename); err == nil && filepath.IsLocal(rel) {
+			d.pos.Filename = rel
+		}
+		fmt.Printf("%s:%d:%d: %s\n", d.pos.Filename, d.pos.Line, d.pos.Column, d.msg)
+	}
+	if len(ds) > 0 {
 		os.Exit(1)
 	}
 }
 
-func check(dir string) ([]diag, error) {
-	return checkAs(dir, modulePrefix+filepath.ToSlash(filepath.Clean(dir)))
+// vetProtocol reports whether the arguments are the ones `go vet` passes to its tool.
+func vetProtocol(args []string) bool {
+	for _, a := range args {
+		if a == "-V=full" || a == "-flags" || strings.HasSuffix(a, ".cfg") {
+			return true
+		}
+	}
+	return false
 }
 
-// checkAs checks every package in dir (including _test.go files and external
-// _test packages) as if the main package's import path were path.
-func checkAs(dir, path string) ([]diag, error) {
-	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, dir, nil, 0)
+// vet answers one `go vet` invocation; it does not return.
+//
+// cmd/go caches a tool's success under a key that leaves out build-excluded files
+// and whether the package was analyzed or was only a dependency, so a later run
+// could reuse a pass that never looked at the code. It caches only if the tool
+// writes the facts file. phicheck has no facts, so it never writes one.
+func vet() {
+	last := len(os.Args) - 1
+	if name := os.Args[last]; strings.HasSuffix(name, ".cfg") {
+		uncached, depOnly, err := uncachedConfig(name)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "phicheck:", err)
+			os.Exit(2)
+		}
+		if depOnly {
+			os.Exit(0)
+		}
+		os.Args[last] = uncached
+	}
+	unitchecker.Main(checker.Analyzer) // exits
+}
+
+// uncachedConfig copies a vet config, discarding the facts output. depOnly means
+// go vet wants only facts from this package.
+func uncachedConfig(name string) (copied string, depOnly bool, err error) {
+	b, err := os.ReadFile(name)
+	if err != nil {
+		return "", false, err
+	}
+	var cfg map[string]any
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		return "", false, err
+	}
+	if cfg["VetxOnly"] == true {
+		return "", true, nil
+	}
+	cfg["VetxOutput"] = os.DevNull
+	if b, err = json.Marshal(cfg); err != nil {
+		return "", false, err
+	}
+	copied = filepath.Join(filepath.Dir(name), "phicheck.cfg") // go vet removes the directory
+	return copied, false, os.WriteFile(copied, b, 0o600)
+}
+
+type diag struct {
+	pos       token.Position
+	code, msg string // msg begins with code
+}
+
+type result struct {
+	fset  *token.FileSet
+	diags map[diag]int // how many times one package variant reported it
+}
+
+// add records one package variant's findings. Variants repeat each other's, so
+// keep the highest count rather than the sum.
+func (r result) add(ds []analysis.Diagnostic) {
+	n := map[diag]int{}
+	for _, d := range ds {
+		pos := r.fset.Position(d.Pos)
+		pos.Offset = 0
+		k := diag{pos, d.Category, d.Message}
+		n[k]++
+		r.diags[k] = max(r.diags[k], n[k])
+	}
+}
+
+// check loads the patterns (a bare directory name is accepted too) with their
+// test variants and runs the analyzer over every package. It returns an error if
+// anything that was asked for cannot be checked.
+func check(args ...string) ([]diag, error) {
+	var patterns []string
+	for _, a := range args {
+		if fi, err := os.Stat(strings.TrimSuffix(a, "/...")); err == nil && fi.IsDir() && !filepath.IsAbs(a) && a != "." && !strings.HasPrefix(a, "./") && !strings.HasPrefix(a, "..") {
+			a = "./" + a
+		}
+		patterns = append(patterns, a)
+	}
+	res := result{token.NewFileSet(), map[diag]int{}}
+	cfg := &packages.Config{
+		Mode:  packages.LoadSyntax | packages.NeedModule,
+		Tests: true,
+		Fset:  res.fset,
+	}
+	if tags != "" {
+		cfg.BuildFlags = []string{"-tags=" + tags}
+		// CheckDir loads imports with the go command's defaults.
+		os.Setenv("GOFLAGS", strings.TrimSpace(os.Getenv("GOFLAGS")+" -tags="+tags))
+	}
+	pkgs, err := packages.Load(cfg, patterns...)
 	if err != nil {
 		return nil, err
 	}
-	if trusted[path] {
-		return nil, nil
-	}
-	var names []string
-	for n := range pkgs {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	var all []diag
-	for _, name := range names {
-		p := pkgs[name]
-		pp := path
-		if strings.HasSuffix(name, "_test") {
-			pp = path + "_test"
-		}
-		var fnames []string
-		for fn := range p.Files {
-			fnames = append(fnames, fn)
-		}
-		sort.Strings(fnames)
-		var files, srcFiles []*ast.File
-		for _, fn := range fnames {
-			files = append(files, p.Files[fn])
-			if !strings.HasSuffix(fn, "_test.go") {
-				srcFiles = append(srcFiles, p.Files[fn])
-			}
-		}
-		info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}, Instances: map[*ast.Ident]types.Instance{}}
-		var typeErr error
-		conf := types.Config{Importer: importer.ForCompiler(fset, "source", nil), Error: func(e error) {
-			if typeErr == nil {
-				typeErr = e
-			}
-		}}
-		pkg, _ := conf.Check(pp, fset, files, info)
-		if typeErr != nil {
-			return nil, typeErr
-		}
-		c := &checker{fset: fset, pkg: pkg, info: info}
-		for _, f := range files {
-			c.file(f)
-		}
-		for _, rule := range extraRules {
-			rule(c, path, srcFiles)
-		}
-		all = append(all, c.diags...)
-	}
-	sort.Slice(all, func(i, j int) bool {
-		a, b := all[i].pos, all[j].pos
-		if a.Filename != b.Filename {
-			return a.Filename < b.Filename
-		}
-		return a.Offset < b.Offset
-	})
-	return all, nil
-}
 
-func (c *checker) report(n ast.Node, code, format string, args ...any) {
-	c.diags = append(c.diags, diag{c.fset.Position(n.Pos()), code, fmt.Sprintf(format, args...)})
-}
-
-func (c *checker) ts(t types.Type) string {
-	return types.TypeString(t, func(p *types.Package) string { return p.Name() })
-}
-
-func (c *checker) file(f *ast.File) {
-	for _, imp := range f.Imports {
-		if p, _ := strconv.Unquote(imp.Path.Value); bannedImports[p] {
-			c.report(imp, "PHI004", "import %q can bypass type-based encapsulation; only trusted packages may use it", p)
-		}
-	}
-	var stack []ast.Node
-	ast.Inspect(f, func(n ast.Node) bool {
-		if n == nil {
-			stack = stack[:len(stack)-1]
-			return true
-		}
-		stack = append(stack, n)
-		switch n := n.(type) {
-		case *ast.Ident:
-			c.restrictedUse(n, stack)
-		case *ast.CallExpr:
-			c.call(n)
-		case *ast.AssignStmt:
-			if len(n.Lhs) == len(n.Rhs) {
-				for i := range n.Lhs {
-					if lt := c.info.TypeOf(n.Lhs[i]); lt != nil {
-						c.erasure(n.Rhs[i], lt, "assignment")
-					}
-				}
-			} else if tup := tupleOf(c.info, n.Rhs); tup != nil && tup.Len() == len(n.Lhs) {
-				for i := range n.Lhs {
-					if lt := c.info.TypeOf(n.Lhs[i]); lt != nil {
-						c.erasureT(n.Rhs[0], tup.At(i).Type(), lt, "assignment")
-					}
-				}
-			}
-		case *ast.ValueSpec:
-			if n.Type != nil {
-				for _, v := range n.Values {
-					c.erasure(v, c.info.TypeOf(n.Type), "variable declaration")
-				}
-				if tup := tupleOf(c.info, n.Values); tup != nil {
-					for i := 0; i < tup.Len(); i++ {
-						c.erasureT(n.Values[0], tup.At(i).Type(), c.info.TypeOf(n.Type), "variable declaration")
-					}
-				}
-			} else if tup := tupleOf(c.info, n.Values); tup != nil && tup.Len() == len(n.Names) {
-				// untyped: destinations take the tuple types exactly, nothing to erase
-			}
-		case *ast.ReturnStmt:
-			if sig := enclosingSig(stack, c.info); sig != nil {
-				if sig.Results().Len() == len(n.Results) {
-					for i, r := range n.Results {
-						c.erasure(r, sig.Results().At(i).Type(), "return")
-					}
-				} else if tup := tupleOf(c.info, n.Results); tup != nil && tup.Len() == sig.Results().Len() {
-					for i := 0; i < tup.Len(); i++ {
-						c.erasureT(n.Results[0], tup.At(i).Type(), sig.Results().At(i).Type(), "return")
-					}
-				}
-			}
-		case *ast.RangeStmt:
-			if n.Tok == token.ASSIGN {
-				kt, vt := rangeTypes(c.info.TypeOf(n.X))
-				if n.Key != nil && kt != nil {
-					if lt := c.info.TypeOf(n.Key); lt != nil {
-						c.erasureT(n.X, kt, lt, "range assignment")
-					}
-				}
-				if n.Value != nil && vt != nil {
-					if lt := c.info.TypeOf(n.Value); lt != nil {
-						c.erasureT(n.X, vt, lt, "range assignment")
-					}
-				}
-			}
-		case *ast.SendStmt:
-			if ch, ok := c.info.TypeOf(n.Chan).Underlying().(*types.Chan); ok {
-				c.erasure(n.Value, ch.Elem(), "channel send")
-			}
-		case *ast.CompositeLit:
-			c.composite(n)
-		}
-		return true
-	})
-}
-
-// tupleOf returns the result tuple when exprs is a single multi-value call.
-func tupleOf(info *types.Info, exprs []ast.Expr) *types.Tuple {
-	if len(exprs) != 1 {
-		return nil
-	}
-	t, _ := info.TypeOf(exprs[0]).(*types.Tuple)
-	if t == nil || t.Len() < 2 {
-		return nil
-	}
-	return t
-}
-
-func rangeTypes(t types.Type) (k, v types.Type) {
-	if t == nil {
-		return nil, nil
-	}
-	switch u := t.Underlying().(type) {
-	case *types.Slice:
-		return types.Typ[types.Int], u.Elem()
-	case *types.Array:
-		return types.Typ[types.Int], u.Elem()
-	case *types.Pointer:
-		if a, ok := u.Elem().Underlying().(*types.Array); ok {
-			return types.Typ[types.Int], a.Elem()
-		}
-	case *types.Map:
-		return u.Key(), u.Elem()
-	case *types.Chan:
-		return u.Elem(), nil
-	case *types.Basic:
-		if u.Info()&types.IsString != 0 {
-			return types.Typ[types.Int], types.Typ[types.Rune]
-		}
-	}
-	return nil, nil
-}
-
-// restrictedUse reports references to restricted functions under any spelling.
-func (c *checker) restrictedUse(id *ast.Ident, stack []ast.Node) {
-	c.genericInstance(id)
-	fn, ok := c.info.Uses[id].(*types.Func)
-	if !ok || fn.Pkg() == nil {
-		return
-	}
-	if sig, _ := fn.Type().(*types.Signature); sig != nil && sig.Recv() != nil {
-		return
-	}
-	r, ok := restrictedFns[fn.Pkg().Path()+"."+fn.Name()]
-	if !ok {
-		return
-	}
-	var node ast.Node = id
-	if len(stack) >= 2 {
-		if sel, ok := stack[len(stack)-2].(*ast.SelectorExpr); ok && sel.Sel == id {
-			node = sel
-		}
-	}
-	pos := c.fset.Position(node.Pos())
-	if r.code == "PHI005" && strings.HasSuffix(pos.Filename, "_test.go") {
-		return // tests may build fixtures; production code may not
-	}
-	cur := c.pkg.Path()
-	if trusted[strings.TrimSuffix(cur, "_test")] {
-		return
-	}
-	for _, a := range r.allow {
-		if strings.HasPrefix(cur, a) {
-			return
-		}
-	}
-	c.report(node, r.code, "%s", r.msg)
-}
-
-func enclosingSig(stack []ast.Node, info *types.Info) *types.Signature {
-	for i := len(stack) - 1; i >= 0; i-- {
-		switch f := stack[i].(type) {
-		case *ast.FuncDecl:
-			if o := info.Defs[f.Name]; o != nil {
-				s, _ := o.Type().(*types.Signature)
-				return s
-			}
-		case *ast.FuncLit:
-			s, _ := info.TypeOf(f).(*types.Signature)
-			return s
-		}
-	}
-	return nil
-}
-
-func (c *checker) composite(n *ast.CompositeLit) {
-	t := c.info.TypeOf(n)
-	if t == nil {
-		return
-	}
-	switch u := t.Underlying().(type) {
-	case *types.Slice, *types.Array:
-		var elem types.Type
-		if s, ok := u.(*types.Slice); ok {
-			elem = s.Elem()
-		} else {
-			elem = u.(*types.Array).Elem()
-		}
-		for _, e := range n.Elts {
-			if kv, ok := e.(*ast.KeyValueExpr); ok {
-				e = kv.Value
-			}
-			c.erasure(e, elem, "composite literal")
-		}
-	case *types.Map:
-		for _, e := range n.Elts {
-			if kv, ok := e.(*ast.KeyValueExpr); ok {
-				c.erasure(kv.Key, u.Key(), "composite literal")
-				c.erasure(kv.Value, u.Elem(), "composite literal")
-			}
-		}
-	case *types.Struct:
-		for i, e := range n.Elts {
-			if kv, ok := e.(*ast.KeyValueExpr); ok {
-				if id, ok := kv.Key.(*ast.Ident); ok {
-					for j := 0; j < u.NumFields(); j++ {
-						if u.Field(j).Name() == id.Name {
-							c.erasure(kv.Value, u.Field(j).Type(), "composite literal")
-						}
-					}
-				}
-			} else if i < u.NumFields() {
-				c.erasure(e, u.Field(i).Type(), "composite literal")
-			}
-		}
-	}
-}
-
-func (c *checker) erasure(e ast.Expr, dst types.Type, what string) {
-	c.erasureT(e, c.info.TypeOf(e), dst, what)
-}
-
-func (c *checker) erasureT(e ast.Expr, st, dst types.Type, what string) {
-	if dst == nil || !types.IsInterface(dst) || sealedTrusted(dst) {
-		return
-	}
-	if st != nil && containsPHI(st, map[types.Type]bool{}) {
-		c.report(e, "PHI002", "%s converts %s (contains phi.Sensitive) to %s, erasing the PHI type so no later check can see it. Keep the concrete type", what, c.ts(st), c.ts(dst))
-	}
-}
-
-func unparen(e ast.Expr) ast.Expr {
-	for {
-		p, ok := e.(*ast.ParenExpr)
-		if !ok {
-			return e
-		}
-		e = p.X
-	}
-}
-
-func (c *checker) callee(fun ast.Expr) *types.Func {
-	switch f := unparen(fun).(type) {
-	case *ast.Ident:
-		fn, _ := c.info.Uses[f].(*types.Func)
-		return fn
-	case *ast.SelectorExpr:
-		fn, _ := c.info.Uses[f.Sel].(*types.Func)
-		return fn
-	case *ast.IndexExpr:
-		return c.callee(f.X)
-	case *ast.IndexListExpr:
-		return c.callee(f.X)
-	}
-	return nil
-}
-
-func paramType(sig *types.Signature, i int, ellipsis bool) types.Type {
-	n := sig.Params().Len()
-	if sig.Variadic() && i >= n-1 {
-		last := sig.Params().At(n - 1).Type().(*types.Slice)
-		if ellipsis {
-			return last
-		}
-		return last.Elem()
-	}
-	if i < n {
-		return sig.Params().At(i).Type()
-	}
-	return nil
-}
-
-func (c *checker) call(n *ast.CallExpr) {
-	if tv, ok := c.info.Types[n.Fun]; ok && tv.IsType() { // conversion
-		if len(n.Args) == 1 {
-			c.erasure(n.Args[0], tv.Type, "conversion")
-		}
-		return
-	}
-	if id, ok := unparen(n.Fun).(*ast.Ident); ok {
-		if b, ok := c.info.Uses[id].(*types.Builtin); ok {
-			if b.Name() == "append" && len(n.Args) > 1 && !n.Ellipsis.IsValid() {
-				if sl, ok := c.info.TypeOf(n.Args[0]).Underlying().(*types.Slice); ok {
-					for _, a := range n.Args[1:] {
-						c.erasure(a, sl.Elem(), "append")
-					}
-				}
-			}
-			if b.Name() == "panic" || b.Name() == "print" || b.Name() == "println" {
-				for _, a := range n.Args {
-					if t := c.info.TypeOf(a); t != nil && containsPHI(t, map[types.Type]bool{}) {
-						c.report(a, "PHI001", "builtin %s would print PHI-bearing %s", b.Name(), c.ts(t))
-					}
-				}
-			}
-			return
-		}
-	}
-	sig, _ := c.info.TypeOf(n.Fun).Underlying().(*types.Signature)
-	if sig == nil {
-		return
-	}
-	fn := c.callee(n.Fun)
-	_, isLit := unparen(n.Fun).(*ast.FuncLit)
-	name, pkgPath, dynamic := "(function value)", "", true
-	if fn != nil {
-		name = fn.FullName()
-		if fn.Pkg() != nil {
-			pkgPath = fn.Pkg().Path()
-		}
-		dynamic = sig.Recv() != nil && types.IsInterface(sig.Recv().Type())
-		if dynamic {
-			name = "interface method " + fn.Name()
-		}
-	}
-	psig := sig // declared (uninstantiated) signature, so type parameters count as erasure
-	if fn != nil {
-		if s, ok := fn.Origin().Type().(*types.Signature); ok {
-			psig = s
-		}
-	}
-	check := func(e ast.Expr, t types.Type, pt types.Type) {
-		tp := false
-		if _, ok := t.(*types.TypeParam); ok {
-			tp = true
-		}
-		if t == nil || (!tp && !containsPHI(t, map[types.Type]bool{})) {
-			return
-		}
-		if tp && (isLit || fn == nil || dynamic || trusted[pkgPath] || strings.HasPrefix(pkgPath, modulePrefix)) {
-			return
+	var roots []*packages.Package
+	excluded := map[string]bool{} // directories where no file matches the build constraints
+	covered := map[string]bool{}
+	for _, p := range pkgs {
+		for _, f := range append(append([]string{}, p.GoFiles...), p.IgnoredFiles...) {
+			covered[resolve(filepath.Dir(f))] = true
 		}
 		switch {
-		case isLit:
-			c.erasureT(e, t, pt, "call")
-		case fn == nil || dynamic:
-			c.report(e, "PHI001", "%s (contains phi.Sensitive) passed to %s: callee unknown at compile time, so flow cannot be verified", c.ts(t), name)
-		case trusted[pkgPath]:
-		case strings.HasPrefix(pkgPath, modulePrefix):
-			c.erasureT(e, t, pt, "call to "+name)
+		case isTestMain(p):
+		case len(p.GoFiles) == 0 && len(goFiles(p.IgnoredFiles)) > 0:
+			excluded[filepath.Dir(goFiles(p.IgnoredFiles)[0])] = true
 		default:
-			if tp {
-				if pt == nil || !types.IsInterface(pt) {
-					return
-				}
-				c.report(e, "PHI001", "%s (type parameter, may carry PHI) passed to untrusted %s. Keep PHI-typed values out of generic code that prints", c.ts(t), name)
-				return
+			roots = append(roots, p)
+		}
+	}
+	// Wildcards silently skip fully excluded directories; find them ourselves.
+	for _, pat := range patterns {
+		if err := findUncovered(pat, pkgs, covered, excluded); err != nil {
+			return nil, err
+		}
+	}
+	if len(roots) == 0 && len(excluded) == 0 {
+		return nil, fmt.Errorf("no packages match %s", strings.Join(args, " "))
+	}
+	if err := loadErrors(roots); err != nil {
+		return nil, err
+	}
+	if err := requirePHI(cfg, roots); err != nil {
+		return nil, err
+	}
+
+	if len(roots) > 0 {
+		graph, err := analysischecker.Analyze([]*analysis.Analyzer{checker.Analyzer}, roots, nil)
+		if err != nil {
+			return nil, err
+		}
+		for _, act := range graph.Roots {
+			if act.Err != nil {
+				return nil, fmt.Errorf("%s: %w", act.Package.PkgPath, act.Err)
 			}
-			c.report(e, "PHI001", "%s (contains phi.Sensitive) passed to untrusted %s. PHI may only leave via sinklib", c.ts(t), name)
+			res.add(act.Diagnostics)
 		}
 	}
-	if sel, ok := unparen(n.Fun).(*ast.SelectorExpr); ok {
-		if s := c.info.Selections[sel]; s != nil {
-			switch s.Kind() {
-			case types.MethodVal:
-				check(sel.X, c.info.TypeOf(sel.X), nil)
-			case types.MethodExpr:
-				psig = sig // receiver is the first parameter
-			}
+	for dir := range excluded {
+		module, path, err := importPath(dir)
+		if err != nil {
+			return nil, err
+		}
+		ds, err := checker.CheckDir(res.fset, dir, path, module)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		res.add(ds)
+	}
+
+	var out []diag
+	for d, n := range res.diags {
+		for range n {
+			out = append(out, d)
 		}
 	}
-	if tup := tupleOf(c.info, n.Args); tup != nil {
-		for j := 0; j < tup.Len(); j++ {
-			check(n.Args[0], tup.At(j).Type(), paramType(psig, j, n.Ellipsis.IsValid()))
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.pos.Filename != b.pos.Filename {
+			return a.pos.Filename < b.pos.Filename
 		}
-		return
-	}
-	for i, a := range n.Args {
-		check(a, c.info.TypeOf(a), paramType(psig, i, n.Ellipsis.IsValid()))
-	}
+		if a.pos.Line != b.pos.Line {
+			return a.pos.Line < b.pos.Line
+		}
+		if a.pos.Column != b.pos.Column {
+			return a.pos.Column < b.pos.Column
+		}
+		return a.msg < b.msg
+	})
+	return out, nil
 }
 
-func containsPHI(t types.Type, seen map[types.Type]bool) bool {
-	if t == nil || seen[t] {
-		return false
+// resolve follows symlinks, so two spellings of one directory compare equal.
+func resolve(dir string) string {
+	if r, err := filepath.EvalSymlinks(dir); err == nil {
+		return r
 	}
-	seen[t] = true
-	switch t := t.(type) {
-	case *types.Alias:
-		return containsPHI(types.Unalias(t), seen)
-	case *types.Tuple:
-		for i := 0; i < t.Len(); i++ {
-			if containsPHI(t.At(i).Type(), seen) {
-				return true
-			}
-		}
-	case *types.Signature:
-		return containsPHI(t.Params(), seen) || containsPHI(t.Results(), seen)
-	case *types.Named:
-		if o := t.Obj(); o.Pkg() != nil && o.Pkg().Path() == phiPath && o.Name() == "Sensitive" {
-			return true
-		}
-		if sealedTrusted(t) {
-			return true // a sealed trusted interface may hold PHI at runtime
-		}
-		if st, ok := t.Underlying().(*types.Struct); ok { // type N phi.Sensitive[T] keeps the guts
-			for i := 0; i < st.NumFields(); i++ {
-				if n, ok := types.Unalias(st.Field(i).Type()).(*types.Named); ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == phiPath {
-					return true
-				}
-			}
-		}
-		for i := 0; i < t.TypeArgs().Len(); i++ {
-			if containsPHI(t.TypeArgs().At(i), seen) {
-				return true
-			}
-		}
-		return containsPHI(t.Underlying(), seen)
-	case *types.Pointer:
-		return containsPHI(t.Elem(), seen)
-	case *types.Slice:
-		return containsPHI(t.Elem(), seen)
-	case *types.Array:
-		return containsPHI(t.Elem(), seen)
-	case *types.Chan:
-		return containsPHI(t.Elem(), seen)
-	case *types.Map:
-		return containsPHI(t.Key(), seen) || containsPHI(t.Elem(), seen)
-	case *types.Struct:
-		for i := 0; i < t.NumFields(); i++ {
-			if containsPHI(t.Field(i).Type(), seen) {
-				return true
-			}
-		}
-	}
-	return false
+	return dir
 }
 
-// sealedTrusted: a named interface from a trusted package with an unexported method
-// can only be implemented by that package, so converting to it does not hide PHI
-// from checks (the trusted package handles it).
-func sealedTrusted(t types.Type) bool {
-	n, ok := t.(*types.Named)
-	if !ok || n.Obj().Pkg() == nil || !trusted[n.Obj().Pkg().Path()] {
-		return false
+func goFiles(names []string) []string {
+	var out []string
+	for _, n := range names {
+		if strings.HasSuffix(n, ".go") {
+			out = append(out, n)
+		}
 	}
-	it, ok := n.Underlying().(*types.Interface)
+	return out
+}
+
+// isTestMain matches the main package the go tool generates to run tests. Its
+// only file lives in the build cache and has no .go suffix.
+func isTestMain(p *packages.Package) bool {
+	return p.Name == "main" && strings.HasSuffix(p.PkgPath, ".test") && len(p.GoFiles) > 0 && len(goFiles(p.GoFiles)) == 0
+}
+
+func loadErrors(roots []*packages.Package) error {
+	var msgs []string
+	seen := map[string]bool{}
+	packages.Visit(roots, nil, func(p *packages.Package) {
+		for _, e := range p.Errors {
+			if m := e.Error(); !seen[m] {
+				seen[m] = true
+				msgs = append(msgs, m)
+			}
+		}
+	})
+	if len(msgs) > 0 {
+		return errors.New("packages could not be loaded:\n" + strings.Join(msgs, "\n"))
+	}
+	return nil
+}
+
+// requirePHI fails when a module has no package at the configured phi path: with a
+// wrong path nothing counts as PHI and every package would pass.
+func requirePHI(cfg *packages.Config, roots []*packages.Package) error {
+	seen := map[string]bool{}
+	for _, p := range roots {
+		if p.Module == nil || seen[p.Module.Path] {
+			continue
+		}
+		seen[p.Module.Path] = true
+		path, err := checker.PHIPackage(p.Module.Path)
+		if err != nil {
+			return err
+		}
+		found, err := packages.Load(&packages.Config{Mode: packages.NeedName | packages.NeedFiles, Dir: p.Module.Dir, BuildFlags: cfg.BuildFlags}, path)
+		if err != nil {
+			return err
+		}
+		if len(found) != 1 || len(found[0].Errors) > 0 || len(found[0].GoFiles) == 0 {
+			return fmt.Errorf("no PHI package at %s; copy trusted/phi into module %s or set -phi", path, p.Module.Path)
+		}
+	}
+	return nil
+}
+
+// findUncovered adds to excluded the directories under a wildcard pattern that
+// hold Go files but that no loaded package accounts for. It skips what the go
+// tool's wildcards skip by design: testdata, vendor, "_x", ".x" and nested modules.
+func findUncovered(pattern string, pkgs []*packages.Package, covered, excluded map[string]bool) error {
+	root, ok := strings.CutSuffix(pattern, "/...")
 	if !ok {
-		return false
+		return nil
 	}
-	for i := 0; i < it.NumMethods(); i++ {
-		if !it.Method(i).Exported() {
-			return true
+	if fi, err := os.Stat(root); err != nil || !fi.IsDir() { // an import path pattern
+		dir := ""
+		for _, p := range pkgs {
+			if m := p.Module; m != nil && (root == m.Path || strings.HasPrefix(root, m.Path+"/")) {
+				dir = filepath.Join(m.Dir, strings.TrimPrefix(root, m.Path))
+			}
 		}
+		if dir == "" {
+			return nil
+		}
+		root = dir
 	}
-	return false
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return err
+	}
+	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		name := d.Name()
+		hidden := strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".")
+		if d.IsDir() {
+			if path != root {
+				if _, err := os.Stat(filepath.Join(path, "go.mod")); err == nil || hidden || name == "testdata" || name == "vendor" {
+					return filepath.SkipDir
+				}
+			}
+		} else if !hidden && strings.HasSuffix(name, ".go") && !covered[resolve(filepath.Dir(path))] {
+			excluded[filepath.Dir(path)] = true
+		}
+		return nil
+	})
 }
 
-// genericInstance flags instantiating an untrusted generic *type* with a PHI-bearing
-// type argument: inside its methods the value is a bare type parameter, which the
-// type-shape analysis cannot follow (red-team miss: Box[P].Show prints a T field).
-func (c *checker) genericInstance(id *ast.Ident) {
-	inst, ok := c.info.Instances[id]
-	if !ok {
-		return
+// importPath returns the module of dir and dir's import path within it.
+func importPath(dir string) (module, path string, err error) {
+	gomod, err := goOutput(dir, "env", "GOMOD")
+	if err != nil {
+		return "", "", err
 	}
-	tn, ok := c.info.Uses[id].(*types.TypeName)
-	if !ok || tn.Pkg() == nil || trusted[tn.Pkg().Path()] {
-		return
+	gomod = []byte(strings.TrimSpace(string(gomod)))
+	if len(gomod) == 0 || string(gomod) == os.DevNull {
+		return "", "", fmt.Errorf("%s is not inside a module", dir)
 	}
-	for i := 0; i < inst.TypeArgs.Len(); i++ {
-		if containsPHI(inst.TypeArgs.At(i), map[types.Type]bool{}) {
-			c.report(id, "PHI002", "generic type %s instantiated with PHI-bearing %s; its methods see a bare type parameter and cannot be checked. Use a concrete type", id.Name, c.ts(inst.TypeArgs.At(i)))
-			return
-		}
+	out, err := goOutput(dir, "mod", "edit", "-json", string(gomod))
+	if err != nil {
+		return "", "", err
 	}
+	var mod struct{ Module struct{ Path string } }
+	if err := json.Unmarshal(out, &mod); err != nil {
+		return "", "", err
+	}
+	root, err := filepath.EvalSymlinks(filepath.Dir(string(gomod)))
+	if err != nil {
+		return "", "", err
+	}
+	rel, err := filepath.Rel(root, resolve(dir))
+	if err != nil {
+		return "", "", err
+	}
+	path = mod.Module.Path
+	if rel != "." {
+		path += "/" + filepath.ToSlash(rel)
+	}
+	return mod.Module.Path, path, nil
+}
+
+func goOutput(dir string, args ...string) ([]byte, error) {
+	cmd := exec.Command("go", args...)
+	cmd.Dir = dir
+	cmd.Stderr = os.Stderr
+	return cmd.Output()
 }
