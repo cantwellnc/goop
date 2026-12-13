@@ -1,32 +1,39 @@
-# goop: PHI discipline (Track A)
+# goop: PHI discipline + workflow rules (Track B)
 
-A way to keep PHI out of logs and other untrusted sinks in ordinary Go. No workflow
-framework, no runtime, standard library only.
+Everything on `track-a`, plus rules for agent-written Temporal workflows.
+Adopt this only for workflows that need durability, retries or replay.
+Temporal is the runtime. Nothing here reimplements it.
 
-## What you adopt
+## Added on top of Track A
 
 | Path | What it is |
 | --- | --- |
-| `trusted/phi` | `Sensitive[T]`: a value with a policy and a default |
-| `trusted/sinklib` | The only way PHI leaves: typed log and clinician-UI sinks |
-| `ingest/` | Where `Sensitive` values are created. `ingest/fake` is a stub |
-| `cmd/phicheck` | Checker for PHI001 to PHI005 |
-| `CODEOWNERS` | Protects the trusted code and the checker |
+| `cmd/phicheck/subset.go` | SUB001 to SUB006, applied to `goop/agent/...` |
+| `trusted/comb` | Total, bounded helpers for what the rules ban |
+| `agent/triage` | Example workflow. Holds a patient reference, never PHI |
+| `activities/triage` | Its activities. PHI is looked up here and leaves through `sinklib` |
 
 ## Try it
 
     go test ./...
-    go run ./cmd/phicheck ./fixtures/good   # exit 0
-    go run ./cmd/phicheck ./fixtures/app    # 12 diagnostics, exit 1
+    go run ./cmd/phicheck ./agent/triage ./activities/triage   # exit 0
+
+## How PHI and Temporal fit
+
+Temporal stores workflow and activity inputs and results in its history. Pass
+references, not PHI. A `Sensitive` value marshals to `"[PHI]"`, so it cannot
+round-trip through history, and phicheck rejects passing one to `ExecuteActivity`.
+
+The history still holds the reference and whatever activities return. In the
+example that includes a potassium value, which is clinical data. Treat the
+Temporal store as in scope.
 
 ## Limits
 
-- The guarantee is enforced by a checker, not proved. Say so.
-- The checker follows types, not data flow. Runtime redaction is defense in depth only.
-- A new sink or policy in trusted code is a security decision the checker cannot judge.
-- The module path `goop/` is hardcoded in the checker, and it checks one directory at a time.
-  Both need fixing before another project can use it as is.
-- Branching on a `Sensitive` value is impossible, but data you leave unwrapped
-  (such as a lab value) can still be revealed by what you do after branching on it.
+- The example runs in Temporal's test environment only, not against a server.
+- There is no worker program.
+- The import allowlist has had one workflow written against it.
+- The subset rules do not check which `workflow` or `temporal` functions are used.
+- See the limits on `track-a`.
 
-The `track-b` branch adds workflow rules and a Temporal example on top of this one.
+Change PHI rules on `track-a` and merge it into this branch.
