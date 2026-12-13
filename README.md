@@ -61,6 +61,10 @@ analyzed module and can be overridden:
   directory. Per-platform files that declare the same names therefore fail the run.
 - cgo outside trusted packages fails the run. `fixtures/redteam/cgo` is such a case, so
   `phicheck ./...` exits 2 in this repository.
+- Passing PHI to any interface method is reported, including your own repository or store
+  interfaces. Use a concrete type, or a sink in `sinklib`.
+- There are no database, JSON or HTML sinks yet, and `sinklib.Clinician` writes to stdout.
+  See `docs/09-track-a-trial.md`.
 - Branching on a `Sensitive` value is impossible, but data you leave unwrapped
   (such as a lab value) can still be revealed by what you do after branching on it.
 
@@ -100,7 +104,8 @@ pkgs=$(go list -f '{{.ImportPath}}' ./... | sed -n 's|^goop/|./|p' | grep -Ev "^
 deps=$(go list -deps -test $pkgs)
 if grep -Eq "^goop/$bad" <<<"$deps"; then echo "checked code imports an excluded fixture"; exit 1; fi
 
-# Canary last: phicheck stops at the first error, so its lines prove it got to the end.
+# phicheck prints nothing unless every package was checked, so the canary's lines prove it ran
+# to completion with its rules intact.
 # The exit status is ignored on purpose; the output is what gets judged.
 "$tmp/phicheck" $pkgs ./fixtures/canary >"$tmp/out" 2>&1 || true
 "$tmp/phibaseline" check -strict -canary fixtures/canary <"$tmp/out"

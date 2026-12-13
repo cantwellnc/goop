@@ -1,5 +1,12 @@
 # Track A trial: the PHI discipline on an ordinary service
 
+> **Update after the trial.** Miss 1 (generic code) and the unreported interface-method
+> calls are fixed; see `fixtures/redteam/genericslice` and `fixtures/redteam/ifacecall`. The
+> parent-directory silent pass is addressed by the `go/analysis` port: use `phicheck ./...`.
+> The other misses stand. The counts below describe the checker before these changes; the
+> first-draft service now produces 39 diagnostics instead of 37, and the two extra ones have
+> not been classified. The trial code is on the `track-a-trial` branch.
+
 Checker under test: `cmd/phicheck` at e865546 (not modified). Go 1.26.2, darwin/arm64.
 All data is synthetic.
 

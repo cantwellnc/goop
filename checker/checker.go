@@ -282,9 +282,88 @@ func (c *checker) erasureT(e ast.Expr, st, dst types.Type, what string) {
 	if dst == nil || !types.IsInterface(dst) || c.sealedTrusted(dst) {
 		return
 	}
-	if st != nil && c.containsPHI(st) {
-		c.report(e, "PHI002", "%s converts %s (contains phi.Sensitive) to %s, erasing the PHI type so no later check can see it. Keep the concrete type", what, c.ts(st), c.ts(dst))
+	if st == nil {
+		return
 	}
+	if c.containsPHI(st) {
+		c.report(e, "PHI002", "%s converts %s (contains phi.Sensitive) to %s, erasing the PHI type so no later check can see it. Keep the concrete type", what, c.ts(st), c.ts(dst))
+		return
+	}
+	// Assigning to a type parameter keeps the value typed; any other interface hides it.
+	if _, ok := types.Unalias(dst).(*types.TypeParam); !ok && mayHideInTypeParam(st, map[types.Type]bool{}) {
+		c.report(e, "PHI002", "%s converts %s to %s: its type parameter may carry PHI, and no later check can see it. Keep the concrete type", what, c.ts(st), c.ts(dst))
+	}
+}
+
+// mayHideInTypeParam reports whether a value of type t can hold PHI that the
+// type shape does not show, because part of t is a type parameter.
+func mayHideInTypeParam(t types.Type, seen map[types.Type]bool) bool {
+	if t == nil || seen[t] {
+		return false
+	}
+	seen[t] = true
+	any_ := func(ts ...types.Type) bool {
+		for _, x := range ts {
+			if mayHideInTypeParam(x, seen) {
+				return true
+			}
+		}
+		return false
+	}
+	switch t := t.(type) {
+	case *types.Alias:
+		return any_(types.Unalias(t))
+	case *types.TypeParam:
+		return !onlyBasic(t.Constraint())
+	case *types.Named:
+		for i := 0; i < t.TypeArgs().Len(); i++ {
+			if any_(t.TypeArgs().At(i)) {
+				return true
+			}
+		}
+		return any_(t.Underlying()) // a local type declared inside a generic body
+	case *types.Pointer:
+		return any_(t.Elem())
+	case *types.Slice:
+		return any_(t.Elem())
+	case *types.Array:
+		return any_(t.Elem())
+	case *types.Chan:
+		return any_(t.Elem())
+	case *types.Map:
+		return any_(t.Key(), t.Elem())
+	case *types.Struct:
+		for i := 0; i < t.NumFields(); i++ {
+			if any_(t.Field(i).Type()) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// onlyBasic reports whether a constraint admits only basic types (cmp.Ordered,
+// ~int | ~string), none of which can hold phi.Sensitive.
+func onlyBasic(t types.Type) bool {
+	switch u := t.Underlying().(type) {
+	case *types.Basic:
+		return true
+	case *types.Union:
+		for i := 0; i < u.Len(); i++ {
+			if !onlyBasic(u.Term(i).Type()) {
+				return false
+			}
+		}
+		return u.Len() > 0
+	case *types.Interface:
+		// Embedded constraints intersect, so one basic-only embed is enough.
+		for i := 0; i < u.NumEmbeddeds(); i++ {
+			if onlyBasic(u.EmbeddedType(i)) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func unparen(e ast.Expr) ast.Expr {
@@ -366,7 +445,10 @@ func (c *checker) call(n *ast.CallExpr) {
 		if fn.Pkg() != nil {
 			pkgPath = fn.Pkg().Path()
 		}
-		dynamic = sig.Recv() != nil && types.IsInterface(sig.Recv().Type())
+		// Read the receiver from the method, not from n.Fun's signature:
+		// go/types strips it from a selector expression.
+		fsig, _ := fn.Type().(*types.Signature)
+		dynamic = fsig != nil && fsig.Recv() != nil && types.IsInterface(fsig.Recv().Type())
 		if dynamic {
 			name = "interface method " + fn.Name()
 		}
@@ -378,32 +460,32 @@ func (c *checker) call(n *ast.CallExpr) {
 		}
 	}
 	check := func(e ast.Expr, t types.Type, pt types.Type) {
-		tp := false
-		if _, ok := t.(*types.TypeParam); ok {
-			tp = true
-		}
-		if t == nil || (!tp && !c.containsPHI(t)) {
+		if t == nil {
 			return
 		}
-		if tp && (isLit || fn == nil || dynamic || c.trusted[pkgPath] || c.local(pkgPath)) {
+		// tp: no PHI is visible in t, but a type parameter in it may stand for PHI.
+		tp := !c.containsPHI(t)
+		if tp && !mayHideInTypeParam(t, map[types.Type]bool{}) {
+			return
+		}
+		if tp && c.trusted[pkgPath] {
 			return
 		}
 		switch {
 		case isLit:
+			c.erasureT(e, t, pt, "call")
+		case tp && (fn == nil || dynamic || c.local(pkgPath)):
 			c.erasureT(e, t, pt, "call")
 		case fn == nil || dynamic:
 			c.report(e, "PHI001", "%s (contains phi.Sensitive) passed to %s: callee unknown at compile time, so flow cannot be verified", c.ts(t), name)
 		case c.trusted[pkgPath]:
 		case c.local(pkgPath):
 			c.erasureT(e, t, pt, "call to "+name)
-		default:
-			if tp {
-				if pt == nil || !types.IsInterface(pt) {
-					return
-				}
+		case tp:
+			if pt != nil && types.IsInterface(pt) {
 				c.report(e, "PHI001", "%s (type parameter, may carry PHI) passed to untrusted %s. Keep PHI-typed values out of generic code that prints", c.ts(t), name)
-				return
 			}
+		default:
 			c.report(e, "PHI001", "%s (contains phi.Sensitive) passed to untrusted %s. PHI may only leave via sinklib", c.ts(t), name)
 		}
 	}
