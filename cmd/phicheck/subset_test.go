@@ -1,20 +1,24 @@
 package main
 
 import (
+	"go/token"
 	"strings"
 	"testing"
+
+	"goop/checker"
 )
 
 func codes(t *testing.T, dir, path string) map[string]int {
 	t.Helper()
-	ds, err := checkAs(dir, path)
+	fset := token.NewFileSet()
+	ds, err := checker.CheckDir(fset, dir, path, "goop")
 	if err != nil {
 		t.Fatalf("%s: %v", dir, err)
 	}
 	got := map[string]int{}
 	for _, d := range ds {
-		got[d.code]++
-		t.Logf("%s:%d:%d: %s %s", d.pos.Filename, d.pos.Line, d.pos.Column, d.code, d.msg)
+		got[d.Category]++
+		t.Log(fset.Position(d.Pos), d.Message)
 	}
 	return got
 }

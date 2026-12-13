@@ -4,3 +4,9 @@
 /cmd/phicheck/ @cantwellnc
 /checker/   @cantwellnc
 /CODEOWNERS @cantwellnc
+# The adoption gate, and the module files that decide which checker code runs.
+/cmd/phibaseline/ @cantwellnc
+/fixtures/canary/ @cantwellnc
+/.phi-baseline    @cantwellnc
+/go.mod           @cantwellnc
+/go.sum           @cantwellnc

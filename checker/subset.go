@@ -1,4 +1,4 @@
-package main
+package checker
 
 // Restricted-subset rules for agent-written Temporal workflow packages
 // (goop/agent/...). Activities live outside goop/agent and may do I/O.
@@ -20,31 +20,37 @@ import (
 	"strings"
 )
 
-const agentPrefix = "goop/agent/"
-
 func init() {
-	trusted["goop/trusted/comb"] = true
+	trusted["trusted/comb"] = true
 	extraRules = append(extraRules, func(c *checker, path string, files []*ast.File) {
-		if isAgentPkg(path) {
+		if strings.HasPrefix(path, c.module+"/agent/") {
 			c.subset(files)
 		}
 	})
 }
 
-func isAgentPkg(path string) bool { return strings.HasPrefix(path, agentPrefix) }
-
 // allowedImports maps import path -> true when only types may be used from it.
 var allowedImports = map[string]bool{
 	"go.temporal.io/sdk/workflow": false,
 	"go.temporal.io/sdk/temporal": false,
-	"goop/trusted/comb":           false,
-	"goop/trusted/phi":            true,
 	"strings":                     false,
 	"strconv":                     false,
 	"sort":                        false,
 	"math":                        false,
 	"unicode":                     false,
 	"time":                        true,
+}
+
+// importRule reports whether p may be imported, and whether only for its types.
+func (c *checker) importRule(p string) (typesOnly, listed bool) {
+	switch p {
+	case c.module + "/trusted/comb":
+		return false, true
+	case c.phi:
+		return true, true
+	}
+	typesOnly, listed = allowedImports[p]
+	return typesOnly, listed
 }
 
 func (c *checker) subset(files []*ast.File) {
@@ -61,7 +67,7 @@ func (c *checker) subsetFile(f *ast.File) {
 			c.report(imp, "SUB002", "import %q brings shared-memory concurrency. Use workflow.Go and workflow.Channel", p)
 		case bannedImports[p]: // already PHI004
 		default:
-			if _, ok := allowedImports[p]; !ok {
+			if _, ok := c.importRule(p); !ok {
 				c.report(imp, "SUB004", "import %q is not on the agent allowlist (temporal workflow and temporal, comb, phi types, strings, strconv, sort, math, unicode, time types). Do I/O in an activity", p)
 			}
 		}
@@ -223,12 +229,12 @@ func (c *checker) subsetSelector(n *ast.SelectorExpr) {
 	}
 	path := pn.Imported().Path()
 	obj := c.info.Uses[n.Sel]
-	if path == phiPath {
+	if path == c.phi {
 		if restricted[n.Sel.Name] || ingestOnly[n.Sel.Name] {
 			return // already PHI003 / PHI005
 		}
 	}
-	if typesOnly, listed := allowedImports[path]; listed && typesOnly {
+	if typesOnly, listed := c.importRule(path); listed && typesOnly {
 		_, isType := obj.(*types.TypeName)
 		_, isConst := obj.(*types.Const)
 		// time constants (time.Hour) are pure values; time.Now, Sleep etc. are not.

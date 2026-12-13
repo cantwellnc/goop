@@ -2,7 +2,10 @@ module goop
 
 go 1.26.0
 
-require go.temporal.io/sdk v1.53.0
+require (
+	go.temporal.io/sdk v1.53.0
+	golang.org/x/tools v0.48.0
+)
 
 require (
 	github.com/davecgh/go-spew v1.1.1 // indirect
@@ -19,6 +22,7 @@ require (
 	github.com/stretchr/objx v0.5.2 // indirect
 	github.com/stretchr/testify v1.10.0 // indirect
 	go.temporal.io/api v1.64.4 // indirect
+	golang.org/x/mod v0.38.0 // indirect
 	golang.org/x/net v0.58.0 // indirect
 	golang.org/x/sync v0.22.0 // indirect
 	golang.org/x/sys v0.47.0 // indirect
