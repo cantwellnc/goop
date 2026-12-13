@@ -1,7 +1,8 @@
 # goop: PHI discipline (Track A)
 
 A way to keep PHI out of logs and other untrusted sinks in ordinary Go. No workflow
-framework, no runtime, standard library only.
+framework, no runtime. The code you ship uses the standard library only; the checker
+is built on `golang.org/x/tools/go/analysis`.
 
 ## What you adopt
 
@@ -10,7 +11,8 @@ framework, no runtime, standard library only.
 | `trusted/phi` | `Sensitive[T]`: a value with a policy and a default |
 | `trusted/sinklib` | The only way PHI leaves: typed log and clinician-UI sinks |
 | `ingest/` | Where `Sensitive` values are created. `ingest/fake` is a stub |
-| `cmd/phicheck` | Checker for PHI001 to PHI005 |
+| `checker/` | Analyzer for PHI001 to PHI005 (`checker.Analyzer`) |
+| `cmd/phicheck` | Its command: standalone or `go vet -vettool` |
 | `CODEOWNERS` | Protects the trusted code and the checker |
 
 ## Try it
@@ -19,13 +21,46 @@ framework, no runtime, standard library only.
     go run ./cmd/phicheck ./fixtures/good   # exit 0
     go run ./cmd/phicheck ./fixtures/app    # 12 diagnostics, exit 1
 
+## Use it on another module
+
+Copy `trusted/` and `ingest/` into your module and change their `goop/` imports to
+your module path. Build the checker from this repository and run it in your module:
+
+    go build -o /usr/local/bin/phicheck ./cmd/phicheck   # here
+    phicheck ./...                                       # there
+
+Exit status is 0 when clean, 1 with diagnostics and 2 when something cannot be
+checked. Each diagnostic is `file:line:col: CODE message`. Paths are derived from the
+analyzed module and can be overridden:
+
+| Flag | Default |
+| --- | --- |
+| `-phi` | `<module>/trusted/phi` |
+| `-trusted` (replaces the list) | `<module>/trusted/phi`, `<module>/trusted/sinklib` |
+| `-ingest` (replaces the list; packages below these may mint PHI) | `<module>/ingest` |
+| `-module` | the analyzed module |
+| `-tags` | none |
+
+`go vet -vettool=$(which phicheck) ./...` also works. Flags are then spelled
+`-phicheck.ingest=...`. Gate CI on the standalone command, because `go vet`:
+
+- never visits a directory whose files are all excluded by build constraints;
+- prints its own `# package` lines, may repeat a diagnostic, and omits the column
+  for code under a `//line` directive without one;
+- does not check that the `-phi` package exists, so a wrong path passes everything.
+
 ## Limits
 
 - The guarantee is enforced by a checker, not proved. Say so.
 - The checker follows types, not data flow. Runtime redaction is defense in depth only.
 - A new sink or policy in trusted code is a security decision the checker cannot judge.
-- The module path `goop/` is hardcoded in the checker, and it checks one directory at a time.
-  Both need fixing before another project can use it as is.
+- Calls into other packages of your module are trusted because those packages are
+  checked too. Run it on `./...`. A nested module under your module path is not covered
+  by `./...`, yet calls into it are treated the same way.
+- Files excluded by build constraints are checked together with the rest of their
+  directory. Per-platform files that declare the same names therefore fail the run.
+- cgo outside trusted packages fails the run. `fixtures/redteam/cgo` is such a case, so
+  `phicheck ./...` exits 2 in this repository.
 - Branching on a `Sensitive` value is impossible, but data you leave unwrapped
   (such as a lab value) can still be revealed by what you do after branching on it.
 
