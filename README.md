@@ -11,7 +11,7 @@ is built on `golang.org/x/tools/go/analysis`.
 | `trusted/phi` | `Sensitive[T]`: a value with a policy and a default |
 | `trusted/sinklib` | The only way PHI leaves: typed log and clinician-UI sinks |
 | `ingest/` | Where `Sensitive` values are created. `ingest/fake` is a stub |
-| `checker/` | Analyzer for PHI001 to PHI005 (`checker.Analyzer`) |
+| `checker/` | Analyzer for PHI001 to PHI005 and PHI007 (`checker.Analyzer`); PHI006 is reserved |
 | `cmd/phicheck` | Its command: standalone or `go vet -vettool` |
 | `CODEOWNERS` | Protects the trusted code and the checker |
 
@@ -63,8 +63,10 @@ analyzed module and can be overridden:
   `phicheck ./...` exits 2 in this repository.
 - Passing PHI to any interface method is reported, including your own repository or store
   interfaces. Use a concrete type, or a sink in `sinklib`.
-- There are no database, JSON or HTML sinks yet, and `sinklib.Clinician` writes to stdout.
-  See `docs/09-track-a-trial.md`.
+- PHI007 forbids `database/sql` `Scan` outside `ingest/` and `trusted/`, so a PHI column is read
+  through `ingest/sqlrow`. It cannot tell PHI columns from others, so every raw `Scan` in
+  application code is reported; it does not cover other database libraries (sqlx, ORMs) or
+  driver-level access. See `docs/14-closing-holes.md`.
 - Branching on a `Sensitive` value is impossible, but data you leave unwrapped
   (such as a lab value) can still be revealed by what you do after branching on it.
 

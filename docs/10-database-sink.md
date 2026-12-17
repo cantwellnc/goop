@@ -124,16 +124,19 @@ inside `trusted/`.
   returned unchanged (decision 5), so a plain-string argument that is really PHI can be quoted
   back. `database/sql` errors that do not pass through `Exec`/`QueryRows`/`sqlrow` (for example
   `Begin`, `Commit`, `Ping`, `sql.Open`) are the caller's, and `Rows.Scan` on a `*sql.Rows` the
-  caller got elsewhere is not guarded at all.
+  caller got elsewhere is reported as PHI007 outside `ingest/`, but not guarded inside it.
 - **SQL text built from PHI.** The query string is a plain `string`. Code that builds it from
   unwrapped data (concatenation, `fmt.Sprintf`) can put PHI in the statement text, and the text can reach driver and server
   logs. A `Sensitive` cannot be put in a string without `Concretize`, so
   this only affects data that is already plain. Use constants with placeholders.
 - **Scanning a PHI column into a plain destination.** `sqlrow.String(&s)` on the `name` column
   returns the raw text, and the checker cannot know the column is PHI. This is asserted in
-  `TestLimitPlainScanOfPHIColumnIsNotPrevented`. The same holds for `db.Query` and `rows.Scan`
-  into plain variables: the trial's `sqlscan` miss is not fixed by this change. Mitigation is
-  review: a PHI column is read only by `PHIString`.
+  `TestLimitPlainScanOfPHIColumnIsNotPrevented`. That remains true inside `ingest/`. Outside
+  it, `rows.Scan` / `row.Scan` from `database/sql` is now reported as PHI007 (`docs/14-closing-holes.md`),
+  so application code cannot read a column into a plain variable except through
+  `sqlrow.String`/`Int`, where the choice of a plain column is explicit in the code. Choosing
+  `sqlrow.String` for a PHI column is still not detected; the mitigation is review: a PHI column
+  is read only by `PHIString`.
 - **Plain arguments that are PHI.** `ArgString(p.Name)` is only reachable if the caller already
   holds a raw string.
 - **Data at rest, the wire, access control, and what a row means** are unchanged. A policy that
