@@ -80,7 +80,7 @@ this package), so a date in the future passes.
   There is no `Unwrap`.
 - For an unknown field the path names the parent, not the key. A panic is recovered into
   `ReasonInternal`; the tests fail if it ever happens.
-- Evidence: `TestErrorsNeverEchoInput` feeds 50 malformed and hostile inputs (secrets as keys,
+- Evidence: `TestErrorsNeverEchoInput` feeds 53 malformed and hostile inputs (secrets as keys,
   duplicate keys, enum values, ids, dates, truncated strings, bad escapes, invalid UTF-8,
   deep nesting, oversize bodies, failing readers whose message contains a secret) and checks
   that no 4-byte piece of any secret appears in the message. A control test shows the check
