@@ -115,6 +115,9 @@ sinklib.Clinician("phone", p.Phone) // cleartext on the same stream as the log
 A service's stdout is normally collected as its log. From a server or a job there is no
 "clinician screen" behind it.
 
+Update: `Clinician` no longer writes to stdout (`docs/11-http-sinks.md`). `Log` writes to stdout
+unless a destination is registered (`docs/14-closing-holes.md`).
+
 ### 3. Unwrapped data (limit of a type-based checker)
 
 The README says the checker follows types, not data flow. These are the ordinary places where
@@ -128,6 +131,8 @@ order to persist and serve patients.
 | `sqlscan` | `rows.Scan(&name, &birthDate)` outside `ingest/`, then `log.Println` | name, birth date |
 | `parseerror` | `slog.Warn("rejected", "err", err)` where the adapter wraps `time.Parse` | the malformed birth date |
 | `driverecho` | `slog.Error("save failed", "err", err)` where the database error quotes the row | every column |
+
+Update (WP3, `docs/14-closing-holes.md`): `rawbody` is now PHI008 and `sqlscan` is now PHI007 outside `ingest/`, with the limits stated there.
 
 `parseerror` is exactly what `api.create` does in both versions, which also returns the text to
 the client with `http.Error(w, err.Error(), ...)`. `driverecho` depends on the driver: the fake

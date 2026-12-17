@@ -93,9 +93,10 @@ this package), so a date in the future passes.
 
 ## What stops a developer from reading the body themselves
 
-Nothing that is enforced by a tool. `io.ReadAll(r.Body)` followed by logging `string(body)` is
-accepted by `phicheck` (`fixtures/fhirhandler/rawbody`: exit 0), because the data is `[]byte`.
-What actually pushes against it:
+`phicheck` reports it as PHI008 (`docs/14-closing-holes.md`): `fixtures/fhirhandler/rawbody` used
+to exit 0 because the data is `[]byte`, and now exits 1. The rule covers `r.Body` and related
+request-body access outside `ingest/` and `trusted/`; it does not cover `r.FormValue`, the URL, or
+non-`net/http` input. Besides the checker, what pushes against it:
 
 1. The API makes it unnecessary: `FromRequest(w, r, opts)` is one call, has the size limit,
    and returns the typed result. The easy path and the safe path are the same path.
@@ -105,7 +106,7 @@ What actually pushes against it:
 3. Code review of handlers. CODEOWNERS covers `ingest/` and `trusted/` but not application
    handlers; the owner of a service decides whether to require review there.
 
-None of these is a guarantee. A developer who wants the body can have it.
+Outside those limits PHI008 is enforced; inside `ingest/` a reviewer must catch it.
 
 ## Review checklist for changes under `ingest/fhir`
 
@@ -140,7 +141,7 @@ This is a trusted area; the checker reports nothing here that a human reviewer m
   notification sink, so the example stores `fhir.Patient` in memory and the GET handler returns
   only `id`, `ward` and a count. Real persistence needs a trusted sink that binds and scans
   `Sensitive` values; until then teams are pushed back toward plain-string records.
-- `sinklib.Clinician` writes to stdout, which is normally the log stream.
+- `sinklib.Clinician` no longer writes to stdout. `sinklib.Log` still does unless a destination is registered.
 - `Sensitive` copies keep their policy: code can move a phone number into a name field of
   another struct. All fields here share one policy, so nothing is widened, but the type does
   not say which field it came from.

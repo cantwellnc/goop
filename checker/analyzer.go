@@ -8,6 +8,8 @@
 //	PHI003 phi.Reveal / phi.Concretize used outside trusted packages
 //	PHI004 import of reflect, unsafe, plugin or cgo outside trusted packages
 //	PHI005 phi.New / phi.AllowOnly used outside ingestion and trusted packages
+//	PHI007 database/sql (*Rows).Scan / (*Row).Scan outside ingestion and trusted packages
+//	PHI008 reading the body of an incoming *http.Request outside ingestion and trusted packages
 //
 // The trusted, ingestion and phi packages are found relative to the module being
 // analyzed: <module>/trusted/{phi,sinklib} and below <module>/ingest.
@@ -30,7 +32,7 @@ import (
 	"golang.org/x/tools/go/packages"
 )
 
-// Analyzer reports PHI001 to PHI005. Every message begins with its code, which is
+// Analyzer reports PHI001 to PHI005 and PHI007 and PHI008 (PHI006 is reserved). Every message begins with its code, which is
 // also the diagnostic's Category.
 var Analyzer = &analysis.Analyzer{
 	Name: "phicheck",
