@@ -18,7 +18,7 @@ var trusted = map[string]bool{"trusted/phi": true, "trusted/sinklib": true}
 // extraRules run after the PHI rules on each package's non-test files. Optional
 // rule sets register here from init(), so adding one does not edit this file.
 var extraRules []func(c *checker, path string, files []*ast.File)
-var restricted = map[string]bool{"Reveal": true, "Concretize": true}
+var restricted = map[string]bool{"Reveal": true, "Concretize": true, "Admits": true}
 
 // ingestOnly: phi constructors that mint a Sensitive with a caller-chosen policy.
 var ingestOnly = map[string]bool{"New": true, "AllowOnly": true}
@@ -191,6 +191,12 @@ func (c *checker) restrictedUse(id *ast.Ident, stack []ast.Node) {
 	if sig, _ := fn.Type().(*types.Signature); sig != nil && sig.Recv() != nil {
 		return
 	}
+	if rel, ok := strings.CutPrefix(fn.Pkg().Path(), c.module+"/"); ok {
+		if why, ok := startupOnly[rel+"."+fn.Name()]; ok {
+			c.startupUse(id, stack, fn, why)
+			return
+		}
+	}
 	if fn.Pkg().Path() != c.phi || !(restricted[fn.Name()] || ingestOnly[fn.Name()]) {
 		return
 	}
@@ -213,6 +219,35 @@ func (c *checker) restrictedUse(id *ast.Ident, stack []ast.Node) {
 		}
 	}
 	c.report(node, "PHI005", "phi.%s mints a Sensitive value with a caller-chosen policy; only %s and %s/trusted may call it. Take the Sensitive value from the Event or an ingestion adapter", fn.Name(), strings.Join(c.ingest, ", "), c.module)
+}
+
+// startupOnly are functions outside phi that only start-up code may call, keyed by
+// module-relative package path and name. They choose where trusted sinks send data.
+var startupOnly = map[string]string{
+	"trusted/sinklib.SetClinicianUI": "it chooses where clinician-visible PHI is written, and the destination receives cleartext",
+}
+
+// startupPrefixes are the module-relative directories whose packages (and test
+// files anywhere) may call startupOnly functions. Give them human owners in CODEOWNERS.
+var startupPrefixes = []string{"cmd/", "services/"}
+
+func (c *checker) startupUse(id *ast.Ident, stack []ast.Node, fn *types.Func, why string) {
+	var node ast.Node = id
+	if len(stack) >= 2 {
+		if sel, ok := stack[len(stack)-2].(*ast.SelectorExpr); ok && sel.Sel == id {
+			node = sel
+		}
+	}
+	if c.isTestFile(node.Pos()) {
+		return
+	}
+	rel := strings.TrimPrefix(c.pkg.Path(), c.module+"/")
+	for _, p := range startupPrefixes {
+		if strings.HasPrefix(rel, p) {
+			return
+		}
+	}
+	c.report(node, "PHI003", "%s may only be called from start-up code under %s (%s)", fn.Name(), strings.Join(startupPrefixes, " or "), why)
 }
 
 func enclosingSig(stack []ast.Node, info *types.Info) *types.Signature {
@@ -478,6 +513,7 @@ func (c *checker) call(n *ast.CallExpr) {
 			c.erasureT(e, t, pt, "call")
 		case fn == nil || dynamic:
 			c.report(e, "PHI001", "%s (contains phi.Sensitive) passed to %s: callee unknown at compile time, so flow cannot be verified", c.ts(t), name)
+		case pureStd(fn):
 		case c.trusted[pkgPath]:
 		case c.local(pkgPath):
 			c.erasureT(e, t, pt, "call to "+name)
@@ -493,7 +529,7 @@ func (c *checker) call(n *ast.CallExpr) {
 		if s := c.info.Selections[sel]; s != nil {
 			switch s.Kind() {
 			case types.MethodVal:
-				check(sel.X, c.info.TypeOf(sel.X), nil)
+				check(sel.X, receiverType(s), nil)
 			case types.MethodExpr:
 				psig = sig // receiver is the first parameter
 			}
@@ -508,6 +544,54 @@ func (c *checker) call(n *ast.CallExpr) {
 	for i, a := range n.Args {
 		check(a, c.info.TypeOf(a), paramType(psig, i, n.Ellipsis.IsValid()))
 	}
+}
+
+// receiverType is the type a method is really called on. For a method promoted from
+// an embedded field that is the field's type, not the outer struct's: calling Lock on
+// a struct that embeds a mutex hands the mutex to Lock, not the struct.
+func receiverType(s *types.Selection) types.Type {
+	t := s.Recv()
+	idx := s.Index()
+	for _, i := range idx[:len(idx)-1] {
+		if p, ok := types.Unalias(t).(*types.Pointer); ok {
+			t = p.Elem()
+		}
+		st, ok := t.Underlying().(*types.Struct)
+		if !ok || i >= st.NumFields() {
+			return s.Recv()
+		}
+		t = st.Field(i).Type()
+	}
+	return t
+}
+
+// pureStd reports standard-library functions that neither keep nor emit their arguments:
+// they reorder, copy or lock. Functions that store a value as `any` (sync.Map, sync.Pool,
+// context.WithValue) are not here.
+func pureStd(fn *types.Func) bool {
+	if fn == nil || fn.Pkg() == nil {
+		return false
+	}
+	switch fn.Pkg().Path() {
+	case "slices", "maps", "cmp", "sort":
+		return true
+	case "sync":
+		sig, _ := fn.Type().(*types.Signature)
+		if sig == nil || sig.Recv() == nil {
+			return false
+		}
+		t := sig.Recv().Type()
+		if p, ok := t.(*types.Pointer); ok {
+			t = p.Elem()
+		}
+		if n, ok := t.(*types.Named); ok {
+			switch n.Obj().Name() {
+			case "Mutex", "RWMutex", "WaitGroup", "Once":
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (c *checker) containsPHI(t types.Type) bool {

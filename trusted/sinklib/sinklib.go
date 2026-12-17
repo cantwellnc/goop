@@ -2,9 +2,12 @@
 package sinklib
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"goop/trusted/phi"
 )
@@ -25,8 +28,58 @@ func Log(msg string, fs ...Field) {
 	fmt.Fprintln(os.Stdout, b.String())
 }
 
-// Clinician writes to the clinician UI sink. It deliberately takes no io.Writer:
-// the destination is owned by trusted code, so callers cannot redirect cleartext.
+// ClinicianUI is where clinician-visible PHI goes. An implementation receives cleartext,
+// so it is trusted code: it lives under trusted/ (or the service's reviewed main package)
+// and is installed once, at startup, with SetClinicianUI. It must not log, store or
+// forward the value except to the clinician's screen.
+type ClinicianUI interface {
+	Show(label, value string) error
+}
+
+var (
+	clinicianUI   atomic.Pointer[ClinicianUI]
+	unsetNoticeOn sync.Once
+)
+
+// ErrClinicianUIAlreadySet is returned when a second destination is registered.
+var ErrClinicianUIAlreadySet = errors.New("sinklib: clinician UI already registered")
+
+// ErrNoClinicianUI is returned by TryClinician when no destination was registered.
+var ErrNoClinicianUI = errors.New("sinklib: no clinician UI registered; value dropped")
+
+// SetClinicianUI chooses the process-wide clinician destination. The first call wins;
+// later calls fail, so code that runs after startup cannot redirect cleartext.
+// RESTRICTED: phicheck must report any call outside the module's main package and
+// trusted packages (the entry is in docs/11-http-sinks.md). Until the checker has
+// that entry, this is a review rule, not an enforced one.
+func SetClinicianUI(ui ClinicianUI) error {
+	if ui == nil {
+		return errors.New("sinklib: nil clinician UI")
+	}
+	if !clinicianUI.CompareAndSwap(nil, &ui) {
+		return ErrClinicianUIAlreadySet
+	}
+	return nil
+}
+
+// Clinician sends label and the (policy-concretized) value to the registered
+// ClinicianUI. It deliberately takes no io.Writer. With no destination registered the
+// value is dropped (never printed anywhere) and a fixed notice, with no value in it, goes
+// to stderr once. Use TryClinician to learn about drops and delivery errors.
 func Clinician(label string, s phi.Sensitive[string]) {
-	fmt.Fprintf(os.Stdout, "%s: %s\n", label, phi.Concretize(s, phi.SinkClinicianUI))
+	if err := TryClinician(label, s); errors.Is(err, ErrNoClinicianUI) {
+		unsetNoticeOn.Do(func() {
+			fmt.Fprintln(os.Stderr, "sinklib: no clinician UI registered; clinician output is being dropped")
+		})
+	}
+}
+
+// TryClinician is Clinician that reports ErrNoClinicianUI or the destination's error.
+// The error returned by the destination is passed through; destinations must not put values in it.
+func TryClinician(label string, s phi.Sensitive[string]) error {
+	ui := clinicianUI.Load()
+	if ui == nil {
+		return ErrNoClinicianUI
+	}
+	return (*ui).Show(label, phi.Concretize(s, phi.SinkClinicianUI))
 }

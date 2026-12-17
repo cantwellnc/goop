@@ -10,3 +10,6 @@
 /.phi-baseline    @cantwellnc
 /go.mod           @cantwellnc
 /go.sum           @cantwellnc
+# Start-up code chooses where trusted sinks write (sinklib.SetClinicianUI); see checker/checker.go.
+/cmd/       @cantwellnc
+/services/  @cantwellnc
