@@ -11,7 +11,7 @@ is built on `golang.org/x/tools/go/analysis`.
 | `trusted/phi` | `Sensitive[T]`: a value with a policy and a default |
 | `trusted/sinklib` | The only way PHI leaves: typed log and clinician-UI sinks |
 | `ingest/` | Where `Sensitive` values are created. `ingest/fake` is a stub |
-| `checker/` | Analyzer for PHI001 to PHI005 and PHI007 (`checker.Analyzer`); PHI006 is reserved |
+| `checker/` | Analyzer for PHI001 to PHI005, PHI007 and PHI008 (`checker.Analyzer`); PHI006 is reserved |
 | `cmd/phicheck` | Its command: standalone or `go vet -vettool` |
 | `CODEOWNERS` | Protects the trusted code and the checker |
 
@@ -66,7 +66,12 @@ analyzed module and can be overridden:
 - PHI007 forbids `database/sql` `Scan` outside `ingest/` and `trusted/`, so a PHI column is read
   through `ingest/sqlrow`. It cannot tell PHI columns from others, so every raw `Scan` in
   application code is reported; it does not cover other database libraries (sqlx, ORMs) or
-  driver-level access. See `docs/14-closing-holes.md`.
+  driver-level access.
+- PHI008 forbids reading the body of an `*http.Request` (`r.Body`, `GetBody`, multipart and
+  post-form access, `httputil.DumpRequest`) outside `ingest/` and `trusted/`, so bodies enter
+  through an adapter such as `fhir.FromRequest`. It does not cover `r.FormValue`/`ParseForm`
+  (they also read the URL query), the URL itself, or any non-`net/http` input. Neither rule
+  checks test files. See `docs/14-closing-holes.md`.
 - Branching on a `Sensitive` value is impossible, but data you leave unwrapped
   (such as a lab value) can still be revealed by what you do after branching on it.
 
@@ -101,7 +106,7 @@ go build -o "$tmp/phibaseline" ./cmd/phibaseline
 
 # Every package, as module-relative directories, minus this repository's deliberately
 # violating fixtures. Real code must not import what is left out.
-bad='fixtures/(app|app2|redteam)(/|$)'
+bad='fixtures/(app|app2|redteam|holes|fhirhandler/rawbody)(/|$)'
 pkgs=$(go list -f '{{.ImportPath}}' ./... | sed -n 's|^goop/|./|p' | grep -Ev "^\./($bad|fixtures/canary$)")
 deps=$(go list -deps -test $pkgs)
 if grep -Eq "^goop/$bad" <<<"$deps"; then echo "checked code imports an excluded fixture"; exit 1; fi

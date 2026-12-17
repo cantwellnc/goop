@@ -9,6 +9,7 @@
 //	PHI004 import of reflect, unsafe, plugin or cgo outside trusted packages
 //	PHI005 phi.New / phi.AllowOnly used outside ingestion and trusted packages
 //	PHI007 database/sql (*Rows).Scan / (*Row).Scan outside ingestion and trusted packages
+//	PHI008 reading the body of an incoming *http.Request outside ingestion and trusted packages
 //
 // The trusted, ingestion and phi packages are found relative to the module being
 // analyzed: <module>/trusted/{phi,sinklib} and below <module>/ingest.

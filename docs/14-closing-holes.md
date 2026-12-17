@@ -64,3 +64,76 @@ that are not PHI, because the rule cannot tell them apart. Such reads use `sqlro
 - Choosing `sqlrow.String` for a PHI column: still the reviewer's decision
   (`TestLimitPlainScanOfPHIColumnIsNotPrevented`).
 - Anything inside `ingest/` or `trusted/`: they are trusted code, reviewed through `CODEOWNERS`.
+
+## B. Raw `io.ReadAll(r.Body)` and its relatives (PHI008)
+
+**Hole.** An HTTP handler that reads the body itself holds `[]byte` or a plain map. The checker
+sees no `Sensitive`, so logging it is accepted (`docs/12-fhir-ingestion.md`).
+
+**Mechanism.** The reads that give a handler the body all start from the `*net/http.Request`, not
+from the reader helper used afterwards. So the rule is on the request, not on `io.ReadAll`,
+`ioutil.ReadAll`, `bufio.Scanner` or `json.NewDecoder`, which then need no list. In a non-test
+file of a package that is neither trusted nor below an ingest path, PHI008 reports:
+
+- the fields `Body`, `GetBody`, `PostForm`, `MultipartForm` of `http.Request`, including when
+  promoted through an embedded `*http.Request` (the owner struct is taken from the selection);
+- the methods `MultipartReader`, `ParseMultipartForm`, `PostFormValue`, `FormFile`, `Write`,
+  `WriteProxy` of `*http.Request` (body reading or serialization), under any spelling;
+- `httputil.DumpRequest` and `DumpRequestOut`.
+
+`http.Response.Body` (a client reading an upstream reply) and `httptest.ResponseRecorder.Body` are
+different structs and are not reported. Code: `checker/holes.go`.
+
+**Before** (base checker):
+
+    $ $OLD ./fixtures/fhirhandler/rawbody; echo $?          # the documented case
+    0
+    $ $OLD ./fixtures/holes/rawbody; echo $?                # nine spellings
+    0
+
+**After:**
+
+    $ $NEW ./fixtures/fhirhandler/rawbody; echo $?
+    fixtures/fhirhandler/rawbody/rawbody.go:12:24: PHI008 reading http.Request.Body gives plain bytes ...
+    1
+    $ $NEW ./fixtures/holes/rawbody; echo $?                # ten diagnostics
+    1
+
+`fixtures/holes/rawbody` covers `io.ReadAll`, `ioutil.ReadAll`, `bufio.NewScanner`,
+`json.NewDecoder`, `http.MaxBytesReader`, an embedded `*http.Request`, `httputil.DumpRequest`,
+`ParseMultipartForm`, `PostFormValue` and `MultipartReader`.
+
+**Clean** (`fixtures/holes/bodyclean`: `fhir.FromRequest`, plus `resp.Body`, `rec.Body` and
+`r.PathValue`):
+
+    $ $NEW ./fixtures/holes/bodyclean; echo $?
+    0
+
+**Tests.** `TestHoles` pins `// want PHI008` lines in `fixtures/holes/rawbody` and
+`fixtures/fhirhandler/rawbody`. On a checker with only PHI007 it fails on 11 lines.
+`fixtures/holes/bodylimits` is asserted silent (see below).
+
+**False-positive measurement** (binary after change B): `./fixtures/ordinary` exit 0;
+`./trusted/... ./ingest/... ./cmd/... ./checker ./fixtures/good ./fixtures/httphandler
+./fixtures/fhirhandler` exit 0. With the ingest exemption removed on purpose
+(`-ingest=goop/ingest/fake ./ingest/fhir`), `ingest/fhir/fhir.go` lines 141 and 148 are reported:
+that adapter is the one place meant to touch `r.Body`.
+
+**Cost to adopters.** A handler that wants a body, for any reason (an upload endpoint, a webhook
+with a signature check), cannot read it outside `ingest/`. It needs an adapter there, reviewed
+through `CODEOWNERS`. That is the intended cost; there is no per-line escape hatch, and none is
+added.
+
+**What it cannot catch** (`fixtures/holes/bodylimits`, asserted to report nothing):
+- `r.FormValue`, `r.ParseForm`, `r.Form`: on POST they read the body, but they also read the URL
+  query, and naming them would reject every query-only handler. This is a real gap for
+  form-encoded PHI.
+- The URL (`r.URL.Query()`, path values, headers): PHI in them is not the body and is not covered.
+- Other inputs: `net.Conn`, websockets, gRPC, files, stdin, message queues. The rule is about
+  `net/http` servers only.
+- Packages that receive the already-read bytes from somewhere else. The read is what is
+  restricted; a body read inside `ingest/` and returned as `[]byte` by that adapter is not
+  detected (review of `ingest/`).
+- Test files (not checked by this rule).
+- The older syntactic test `TestNoRawBodyAccessInHandlers` in `fixtures/fhirhandler` stays; it
+  and PHI008 overlap on that package.

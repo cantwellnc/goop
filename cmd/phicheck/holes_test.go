@@ -14,6 +14,10 @@ func TestHoles(t *testing.T) {
 	for _, dir := range []string{
 		"fixtures/holes/plainscan",
 		"fixtures/holes/sqlrowclean",
+		"fixtures/holes/rawbody",
+		"fixtures/holes/bodyclean",
+		"fixtures/holes/bodylimits",
+		"fixtures/fhirhandler/rawbody",
 	} {
 		t.Run(dir, func(t *testing.T) {
 			ex := scan(t, dir)
