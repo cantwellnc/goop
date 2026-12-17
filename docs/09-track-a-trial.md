@@ -115,6 +115,9 @@ sinklib.Clinician("phone", p.Phone) // cleartext on the same stream as the log
 A service's stdout is normally collected as its log. From a server or a job there is no
 "clinician screen" behind it.
 
+Update: `Clinician` no longer writes to stdout (`docs/11-http-sinks.md`). `Log` writes to stdout
+unless a destination is registered (`docs/14-closing-holes.md`).
+
 ### 3. Unwrapped data (limit of a type-based checker)
 
 The README says the checker follows types, not data flow. These are the ordinary places where

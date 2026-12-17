@@ -9,6 +9,15 @@ after the change); never `go run` the checker, because it adds lines to stderr.
 New codes: PHI006 is reserved for labeled computation (adoption plan), and Track B uses
 SUB001 to SUB006, so this work uses **PHI007** and **PHI008**.
 
+| Hole | Fix | Bad fixture, before to after | Clean fixture |
+| --- | --- | --- | --- |
+| A. raw `rows.Scan` | PHI007 | `fixtures/holes/plainscan`: exit 0 to exit 1 | `fixtures/holes/sqlrowclean`: 0 |
+| B. raw request body | PHI008 | `fixtures/fhirhandler/rawbody`, `fixtures/holes/rawbody`: exit 0 to exit 1 | `fixtures/holes/bodyclean`: 0 |
+| C. `Log` to stdout | `SetLogDestination` plus start-up restriction | `fixtures/redteam/startupreg` line 22: not reported to PHI003; sinklib tests | n/a |
+
+None of these is a proof. Each says which entry points are restricted, and the limits list what
+is not.
+
 ## A. Plain `rows.Scan` of a PHI column (PHI007)
 
 **Hole.** `database/sql`'s `Scan` writes a column into a `*string`. The destination is a plain
@@ -137,3 +146,53 @@ added.
 - Test files (not checked by this rule).
 - The older syntactic test `TestNoRawBodyAccessInHandlers` in `fixtures/fhirhandler` stays; it
   and PHI008 overlap on that package.
+
+## C. `sinklib.Log` writes to stdout (registered destination)
+
+**Hole.** `Log` printed every line, including PHI that a field's policy admits to `SinkLog`, to
+`os.Stdout`, with no way to choose the destination and nothing to review at the call that
+chooses it.
+
+**Mechanism.** Same shape as `ClinicianUI`: `sinklib.LogDestination` (`WriteLog(line string) error`),
+registered once with `SetLogDestination` (first call wins, `nil` refused, second call returns
+`ErrLogDestinationAlreadySet`), and `TryLog` to see the destination's error. `SetLogDestination`
+is added to the checker's `startupOnly` table, so calling it outside `cmd/` or `services/` is
+PHI003, the same as `SetClinicianUI`. It is not a new code; it reuses the existing start-up rule.
+
+**Deliberate difference from `Clinician`: the default is still stdout.** `Clinician` has no
+destination by default because cleartext for a clinician's screen must never fall back to the log
+stream. `Log` is the log: stdout is its normal destination, the content is already decided by
+each field's policy (the default withholds), and a silent drop would lose operational logs in
+every existing service. So registering a destination changes where lines go; it does not make
+the unregistered case safe. With no destination, an admitted PHI field is still written to
+stdout. Whether that is acceptable is a policy decision (do not admit `SinkLog`), not something
+this change enforces. A failing destination does not fall back to stdout (the line could repeat
+what the destination refused) and is not reported by `Log`.
+
+**Before / after.**
+
+    # the function is new, so there is no base-commit run of it
+    $ $NEW ./fixtures/redteam/startupreg; echo $?        # line 22 is the new case
+    ...x.go:22:16: PHI003 SetLogDestination may only be called from start-up code under cmd/ or services/ ...
+    1
+
+On the previous build of the checker (binary from change B) the same fixture reports only lines 18
+and 20; `TestRedteamCaught/startupreg` fails there on the missing line 22 (checked by running the
+fixture, not the test, with that binary).
+
+**Tests** (`trusted/sinklib/log_test.go`): default still stdout with the exact line; with a
+destination registered, stdout and stderr stay empty and the destination receives the line with the
+admitted value and, for a denied field, the default; one-shot and nil refusal; a failing destination
+produces no stdout fallback and `TryLog` returns its error. With the old `sinklib.go` the test file
+does not compile (`undefined: SetLogDestination`).
+
+**False-positive measurement** (checker after change C): `./fixtures/ordinary` exit 0;
+`./trusted/... ./ingest/... ./cmd/... ./checker ./fixtures/good ./fixtures/httphandler
+./fixtures/fhirhandler` exit 0. `Log` call sites are unchanged.
+
+**What it does not do.**
+- It does not stop the default (stdout) or make a registered destination safe; the destination
+  is trusted code that receives cleartext and needs an owner in `CODEOWNERS`.
+- It does not restrict `Log` calls, only the registration.
+- Registration is process-wide and one-shot, so tests that register leave it set (the new tests
+  reset the package variable; other packages' tests cannot).

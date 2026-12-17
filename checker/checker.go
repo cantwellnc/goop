@@ -224,7 +224,8 @@ func (c *checker) restrictedUse(id *ast.Ident, stack []ast.Node) {
 // startupOnly are functions outside phi that only start-up code may call, keyed by
 // module-relative package path and name. They choose where trusted sinks send data.
 var startupOnly = map[string]string{
-	"trusted/sinklib.SetClinicianUI": "it chooses where clinician-visible PHI is written, and the destination receives cleartext",
+	"trusted/sinklib.SetClinicianUI":    "it chooses where clinician-visible PHI is written, and the destination receives cleartext",
+	"trusted/sinklib.SetLogDestination": "it chooses where log lines go, and a line can hold PHI that a policy admits to the log sink",
 }
 
 // startupPrefixes are the module-relative directories whose packages (and test

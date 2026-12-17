@@ -9,7 +9,7 @@ is built on `golang.org/x/tools/go/analysis`.
 | Path | What it is |
 | --- | --- |
 | `trusted/phi` | `Sensitive[T]`: a value with a policy and a default |
-| `trusted/sinklib` | The only way PHI leaves: typed log and clinician-UI sinks |
+| `trusted/sinklib` | The only way PHI leaves: typed log and clinician-UI sinks. `Log` goes to stdout unless a `LogDestination` is registered at start-up |
 | `ingest/` | Where `Sensitive` values are created. `ingest/fake` is a stub |
 | `checker/` | Analyzer for PHI001 to PHI005, PHI007 and PHI008 (`checker.Analyzer`); PHI006 is reserved |
 | `cmd/phicheck` | Its command: standalone or `go vet -vettool` |

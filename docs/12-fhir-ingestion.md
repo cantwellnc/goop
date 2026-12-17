@@ -141,7 +141,7 @@ This is a trusted area; the checker reports nothing here that a human reviewer m
   notification sink, so the example stores `fhir.Patient` in memory and the GET handler returns
   only `id`, `ward` and a count. Real persistence needs a trusted sink that binds and scans
   `Sensitive` values; until then teams are pushed back toward plain-string records.
-- `sinklib.Clinician` writes to stdout, which is normally the log stream.
+- `sinklib.Clinician` no longer writes to stdout. `sinklib.Log` still does unless a destination is registered.
 - `Sensitive` copies keep their policy: code can move a phone number into a name field of
   another struct. All fields here share one policy, so nothing is widened, but the type does
   not say which field it came from.

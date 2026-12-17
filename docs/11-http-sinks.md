@@ -147,8 +147,8 @@ This is trusted code: phicheck does not look inside `trusted/`, so nothing machi
 4. Error values stay static: no `fmt.Errorf` with a field, key, label or body in it.
 5. Nothing is written before the body is complete, and the fixed fallback is used on every error.
 6. Header changes only tighten. Removing a header or loosening the CSP is a security decision.
-7. No new import that logs, writes files or opens sockets. `sinklib.Log` still writes to stdout
-   (existing, separate).
+7. No new import that logs, writes files or opens sockets. `sinklib.Log` writes to the registered
+   `LogDestination`, or to stdout when none is registered (`docs/14-closing-holes.md`).
 8. No change makes `Clinician` write anywhere except the registered `ClinicianUI`; registration
    stays one-shot; `Admits` and `SetClinicianUI` are restricted in the checker.
 9. New policies that admit `SinkAPIResponse` (in `ingest/`) are a data-sharing decision: ask who
@@ -182,7 +182,7 @@ This is trusted code: phicheck does not look inside `trusted/`, so nothing machi
   access control is the handler's job.
 - **JSON numbers above 2^53** lose precision in JavaScript clients.
 - **Invalid UTF-8** is replaced, not preserved, in both formats.
-- **`sinklib.Log`** still writes to stdout. Changing it was out of scope here.
+- **`sinklib.Log`** defaults to stdout; a destination can be registered (`docs/14-closing-holes.md`).
 - **The `ClinicianUI` implementation** receives cleartext and is only as safe as its code.
 
 ## Verification
