@@ -52,6 +52,7 @@ func TestGolden(t *testing.T) {
 			"x.go:17 PHI001", "x.go:18 PHI001", "x.go:19 PHI002", "x.go:20 PHI001",
 		}},
 		{"fixtures/good", nil},
+		{"fixtures/ordinary", nil},
 	}
 	for _, c := range cases {
 		t.Run(c.dir, func(t *testing.T) {

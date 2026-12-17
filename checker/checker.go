@@ -513,6 +513,7 @@ func (c *checker) call(n *ast.CallExpr) {
 			c.erasureT(e, t, pt, "call")
 		case fn == nil || dynamic:
 			c.report(e, "PHI001", "%s (contains phi.Sensitive) passed to %s: callee unknown at compile time, so flow cannot be verified", c.ts(t), name)
+		case pureStd(fn):
 		case c.trusted[pkgPath]:
 		case c.local(pkgPath):
 			c.erasureT(e, t, pt, "call to "+name)
@@ -528,7 +529,7 @@ func (c *checker) call(n *ast.CallExpr) {
 		if s := c.info.Selections[sel]; s != nil {
 			switch s.Kind() {
 			case types.MethodVal:
-				check(sel.X, c.info.TypeOf(sel.X), nil)
+				check(sel.X, receiverType(s), nil)
 			case types.MethodExpr:
 				psig = sig // receiver is the first parameter
 			}
@@ -543,6 +544,54 @@ func (c *checker) call(n *ast.CallExpr) {
 	for i, a := range n.Args {
 		check(a, c.info.TypeOf(a), paramType(psig, i, n.Ellipsis.IsValid()))
 	}
+}
+
+// receiverType is the type a method is really called on. For a method promoted from
+// an embedded field that is the field's type, not the outer struct's: calling Lock on
+// a struct that embeds a mutex hands the mutex to Lock, not the struct.
+func receiverType(s *types.Selection) types.Type {
+	t := s.Recv()
+	idx := s.Index()
+	for _, i := range idx[:len(idx)-1] {
+		if p, ok := types.Unalias(t).(*types.Pointer); ok {
+			t = p.Elem()
+		}
+		st, ok := t.Underlying().(*types.Struct)
+		if !ok || i >= st.NumFields() {
+			return s.Recv()
+		}
+		t = st.Field(i).Type()
+	}
+	return t
+}
+
+// pureStd reports standard-library functions that neither keep nor emit their arguments:
+// they reorder, copy or lock. Functions that store a value as `any` (sync.Map, sync.Pool,
+// context.WithValue) are not here.
+func pureStd(fn *types.Func) bool {
+	if fn == nil || fn.Pkg() == nil {
+		return false
+	}
+	switch fn.Pkg().Path() {
+	case "slices", "maps", "cmp", "sort":
+		return true
+	case "sync":
+		sig, _ := fn.Type().(*types.Signature)
+		if sig == nil || sig.Recv() == nil {
+			return false
+		}
+		t := sig.Recv().Type()
+		if p, ok := t.(*types.Pointer); ok {
+			t = p.Elem()
+		}
+		if n, ok := t.(*types.Named); ok {
+			switch n.Obj().Name() {
+			case "Mutex", "RWMutex", "WaitGroup", "Once":
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (c *checker) containsPHI(t types.Type) bool {
