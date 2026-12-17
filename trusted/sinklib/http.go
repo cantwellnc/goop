@@ -172,12 +172,12 @@ func (b *jsonBuilder) value(f JSONField, path string, depth int) error {
 	case jBool:
 		b.buf.WriteString(strconv.FormatBool(f.b))
 	case jPHIStr:
-		if !phi.Admitted(f.ps, phi.SinkAPIResponse) {
+		if !phi.Admits(f.ps, phi.SinkAPIResponse) {
 			b.withheld = append(b.withheld, path)
 		}
 		b.str(phi.Concretize(f.ps, phi.SinkAPIResponse))
 	case jPHIInt:
-		if !phi.Admitted(f.pn, phi.SinkAPIResponse) {
+		if !phi.Admits(f.pn, phi.SinkAPIResponse) {
 			b.withheld = append(b.withheld, path)
 		}
 		b.buf.WriteString(strconv.FormatInt(phi.Concretize(f.pn, phi.SinkAPIResponse), 10))
@@ -292,7 +292,7 @@ func WriteHTML(w http.ResponseWriter, status int, title string, items ...HTMLIte
 		val := it.s
 		switch it.kind {
 		case hPHIText, hPHIRow:
-			if !phi.Admitted(it.ps, phi.SinkAPIResponse) {
+			if !phi.Admits(it.ps, phi.SinkAPIResponse) {
 				withheld = append(withheld, name)
 			}
 			val = phi.Concretize(it.ps, phi.SinkAPIResponse)

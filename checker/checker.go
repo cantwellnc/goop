@@ -18,7 +18,7 @@ var trusted = map[string]bool{"trusted/phi": true, "trusted/sinklib": true}
 // extraRules run after the PHI rules on each package's non-test files. Optional
 // rule sets register here from init(), so adding one does not edit this file.
 var extraRules []func(c *checker, path string, files []*ast.File)
-var restricted = map[string]bool{"Reveal": true, "Concretize": true}
+var restricted = map[string]bool{"Reveal": true, "Concretize": true, "Admits": true}
 
 // ingestOnly: phi constructors that mint a Sensitive with a caller-chosen policy.
 var ingestOnly = map[string]bool{"New": true, "AllowOnly": true}
@@ -191,6 +191,12 @@ func (c *checker) restrictedUse(id *ast.Ident, stack []ast.Node) {
 	if sig, _ := fn.Type().(*types.Signature); sig != nil && sig.Recv() != nil {
 		return
 	}
+	if rel, ok := strings.CutPrefix(fn.Pkg().Path(), c.module+"/"); ok {
+		if why, ok := startupOnly[rel+"."+fn.Name()]; ok {
+			c.startupUse(id, stack, fn, why)
+			return
+		}
+	}
 	if fn.Pkg().Path() != c.phi || !(restricted[fn.Name()] || ingestOnly[fn.Name()]) {
 		return
 	}
@@ -213,6 +219,35 @@ func (c *checker) restrictedUse(id *ast.Ident, stack []ast.Node) {
 		}
 	}
 	c.report(node, "PHI005", "phi.%s mints a Sensitive value with a caller-chosen policy; only %s and %s/trusted may call it. Take the Sensitive value from the Event or an ingestion adapter", fn.Name(), strings.Join(c.ingest, ", "), c.module)
+}
+
+// startupOnly are functions outside phi that only start-up code may call, keyed by
+// module-relative package path and name. They choose where trusted sinks send data.
+var startupOnly = map[string]string{
+	"trusted/sinklib.SetClinicianUI": "it chooses where clinician-visible PHI is written, and the destination receives cleartext",
+}
+
+// startupPrefixes are the module-relative directories whose packages (and test
+// files anywhere) may call startupOnly functions. Give them human owners in CODEOWNERS.
+var startupPrefixes = []string{"cmd/", "services/"}
+
+func (c *checker) startupUse(id *ast.Ident, stack []ast.Node, fn *types.Func, why string) {
+	var node ast.Node = id
+	if len(stack) >= 2 {
+		if sel, ok := stack[len(stack)-2].(*ast.SelectorExpr); ok && sel.Sel == id {
+			node = sel
+		}
+	}
+	if c.isTestFile(node.Pos()) {
+		return
+	}
+	rel := strings.TrimPrefix(c.pkg.Path(), c.module+"/")
+	for _, p := range startupPrefixes {
+		if strings.HasPrefix(rel, p) {
+			return
+		}
+	}
+	c.report(node, "PHI003", "%s may only be called from start-up code under %s (%s)", fn.Name(), strings.Join(startupPrefixes, " or "), why)
 }
 
 func enclosingSig(stack []ast.Node, info *types.Info) *types.Signature {

@@ -48,7 +48,7 @@ sends the Sensitive's default, and the response contains nothing else about it (
 shape, no marker). The developer finds out through the returned `Withheld` list: key paths such
 as `visit.note` or `alerts[1].text` (HTML: the row label, or `item[n]`). It holds names only.
 `Withheld.Err()` turns a non-empty list into `*WithheldError` for tests and strict handlers.
-`phi.Admitted(s, sink)` (new, in `sink_http.go`) is what lets the sink tell "withheld" from
+`phi.Admits(s, sink)` (new, in `sink_http.go`) is what lets the sink tell "withheld" from
 "the value happens to equal its default". It leaks one bit of policy, never the value.
 
 **Errors are static.** `ErrBadStatus`, `ErrEmptyKey`, `ErrDuplicateKey`, `ErrTooDeep`,
@@ -117,11 +117,11 @@ func TryClinician(label string, s phi.Sensitive[string]) error
 (`checker/checker.go`, `restricted` and `restrictedUse`) only matches functions of the `phi`
 package by name. I did not edit `checker/`. Until the entries below exist, the following pass
 phicheck with exit 0 (verified with a scratch package): an untrusted package calling
-`sinklib.SetClinicianUI` with its own `ClinicianUI`, and calling `phi.Admitted`.
+`sinklib.SetClinicianUI` with its own `ClinicianUI`, and calling `phi.Admits`.
 
 Needed checker change (for whoever owns `checker/`):
 
-1. Add `"Admitted": true` to `restricted` (it is a `phi` function, so the existing PHI003 path
+1. Add `"Admits": true` to `restricted` (it is a `phi` function, so the existing PHI003 path
    covers it).
 2. Add a second table keyed by package and name, for functions outside `phi`, reported as PHI003
    (or a new code) wherever the caller package is not trusted and not the module's `main`
@@ -143,14 +143,14 @@ This is trusted code: phicheck does not look inside `trusted/`, so nothing machi
 2. No `any`, reflection, `template.HTML`, `FuncMap` or caller-supplied template appears in the
    API. Constructors take plain types or `Sensitive[T]` only.
 3. Sensitive fields are concretized only against `phi.SinkAPIResponse`, and every Sensitive
-   field adds its name to `Withheld` when `phi.Admitted` is false.
+   field adds its name to `Withheld` when `phi.Admits` is false.
 4. Error values stay static: no `fmt.Errorf` with a field, key, label or body in it.
 5. Nothing is written before the body is complete, and the fixed fallback is used on every error.
 6. Header changes only tighten. Removing a header or loosening the CSP is a security decision.
 7. No new import that logs, writes files or opens sockets. `sinklib.Log` still writes to stdout
    (existing, separate).
 8. No change makes `Clinician` write anywhere except the registered `ClinicianUI`; registration
-   stays one-shot; `Admitted` and `SetClinicianUI` are restricted in the checker.
+   stays one-shot; `Admits` and `SetClinicianUI` are restricted in the checker.
 9. New policies that admit `SinkAPIResponse` (in `ingest/`) are a data-sharing decision: ask who
    may receive that field over the API, not only whether it is escaped.
 10. Tests in `trusted/sinklib/http_test.go` and `clinician_test.go` still cover each of the above.

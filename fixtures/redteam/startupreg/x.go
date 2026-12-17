@@ -1,0 +1,16 @@
+// Only start-up code under cmd/ or services/ may choose where the clinician sink
+// writes, and no untrusted code may probe a policy.
+package startupreg
+
+import (
+	"goop/trusted/phi"
+	"goop/trusted/sinklib"
+)
+
+type leaky struct{}
+
+func (leaky) Show(label, value string) error { return nil }
+
+func a() { _ = sinklib.SetClinicianUI(leaky{}) } // want PHI003
+
+func b(s phi.Sensitive[string]) bool { return phi.Admits(s, phi.SinkLog) } // want PHI003

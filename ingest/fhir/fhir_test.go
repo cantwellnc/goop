@@ -68,6 +68,30 @@ func TestReadGood(t *testing.T) {
 	}
 }
 
+// recorder is the process's one clinician destination (registration is one-shot).
+type recorder struct{ got []string }
+
+func (r *recorder) Show(label, value string) error {
+	r.got = append(r.got, label+"="+value)
+	return nil
+}
+
+var clinician = &recorder{}
+
+func TestMain(m *testing.M) {
+	if err := sinklib.SetClinicianUI(clinician); err != nil {
+		panic(err)
+	}
+	os.Exit(m.Run())
+}
+
+// shownToClinician returns what the clinician sink received while f ran.
+func shownToClinician(f func()) string {
+	clinician.got = nil
+	f()
+	return strings.Join(clinician.got, "\n")
+}
+
 func capture(t *testing.T, f func()) string {
 	t.Helper()
 	old := os.Stdout
@@ -123,8 +147,8 @@ func TestPolicyAllFieldsClinicianOnly(t *testing.T) {
 		if !strings.Contains(logged, `v="[withheld]"`) {
 			t.Errorf("%s: log sink should get the default, got %s", name, logged)
 		}
-		shown := capture(t, func() { sinklib.Clinician("v", s) })
-		if strings.Contains(shown, "[withheld]") || strings.TrimSpace(strings.TrimPrefix(shown, "v:")) == "" {
+		shown := shownToClinician(func() { sinklib.Clinician("v", s) })
+		if strings.Contains(shown, "[withheld]") || strings.TrimPrefix(shown, "v=") == "" {
 			t.Errorf("%s: clinician sink should get the real value, got %q", name, shown)
 		}
 	}
@@ -142,8 +166,8 @@ func TestPolicyTable(t *testing.T) {
 
 func TestZeroPatientFailsClosed(t *testing.T) {
 	var p Patient
-	out := capture(t, func() { sinklib.Clinician("v", p.BirthDate) })
-	if !strings.Contains(out, "[withheld]") && strings.TrimSpace(out) != "v:" {
+	out := shownToClinician(func() { sinklib.Clinician("v", p.BirthDate) })
+	if !strings.Contains(out, "[withheld]") && out != "v=" {
 		t.Fatalf("zero value should not reveal anything: %q", out)
 	}
 }
