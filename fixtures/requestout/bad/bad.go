@@ -6,6 +6,7 @@ package bad
 import (
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"log/slog"
 	"net/http"
@@ -45,4 +46,13 @@ func upstream(u *url.URL) { log.Printf("fetching %s", u) } // want PHI010
 func laundered(r *http.Request) {
 	raw := r.URL.String()
 	log.Printf("denied %s", raw)
+}
+
+// cmd/seed in the phi-journey example: an upstream error body echoed into an error.
+func seed(res *http.Response) error {
+	msg, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
+	if len(msg) > 1024 {
+		log.Println("long body", msg) // want PHI010
+	}
+	return fmt.Errorf("status %d: %s", res.StatusCode, msg) // want PHI010
 }

@@ -13,3 +13,6 @@
 # Start-up code chooses where trusted sinks write (sinklib.SetClinicianUI); see checker/checker.go.
 /cmd/       @cantwellnc
 /services/  @cantwellnc
+# The CI gate: goop's workflow, and the script services run from the goop module.
+/.github/   @cantwellnc
+/ci/        @cantwellnc

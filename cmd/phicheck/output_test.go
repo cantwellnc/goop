@@ -74,3 +74,20 @@ func TestGoopConstant(t *testing.T) {
 		t.Fatalf("go.mod declares module %q, checker.Goop is %q", got, checker.Goop)
 	}
 }
+
+// A phicheck.json the checker cannot read exactly fails the run instead of being ignored.
+func TestConfigFile(t *testing.T) {
+	for name, body := range map[string]string{
+		"unknown key": `{"ingest": ["a"], "trusted": ["b"]}`,
+		"escape":      `{"ingest": ["../other"]}`,
+		"no list":     `{}`,
+		"syntax":      `{"ingest": [`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			adoptRequiring(t, map[string]string{"phicheck.json": body, "a/a.go": "package a\n"})
+			if _, err := check("./..."); err == nil || !strings.Contains(err.Error(), "phicheck.json") {
+				t.Fatalf("want an error naming phicheck.json, got %v", err)
+			}
+		})
+	}
+}

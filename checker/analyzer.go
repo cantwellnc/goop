@@ -38,7 +38,7 @@ import (
 	"golang.org/x/tools/go/packages"
 )
 
-// Analyzer reports PHI001 to PHI005 and PHI007 and PHI008 (PHI006 is reserved). Every message begins with its code, which is
+// Analyzer reports PHI001 to PHI005 and PHI007 to PHI010 (PHI006 is reserved). Every message begins with its code, which is
 // also the diagnostic's Category.
 var Analyzer = &analysis.Analyzer{
 	Name: "phicheck",

@@ -5,6 +5,8 @@ package canary
 
 import (
 	"fmt"
+	"log"
+	"net/url"
 	"reflect" // want PHI004
 
 	"goop/trusted/phi"
@@ -16,3 +18,4 @@ func leak(s phi.Sensitive[string])          { fmt.Println(s) }              // w
 func erase(s phi.Sensitive[string]) any     { return s }                    // want PHI002
 func reveal(s phi.Sensitive[string]) string { return phi.Reveal(s) }        // want PHI003
 func mint() phi.Sensitive[string]           { return phi.New("", "", nil) } // want PHI005
+func logURL(u *url.URL)                     { log.Print(u) }                // want PHI010

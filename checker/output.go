@@ -15,8 +15,9 @@ import (
 //	       bytes before sealing it, so any such value may be PHI: a next-page URL, an
 //	       upstream response body, a raw reference, an input-quoting decode error.
 //	PHI010 outside ingestion packages, such an argument is a URL (url.URL, url.Values,
-//	       http.Header), or is built from an incoming request's URL, query, headers, form
-//	       or path values. A query string or path segment can carry a patient identifier.
+//	       http.Header), is built from an incoming request's URL, query, headers, form
+//	       or path values, or is raw bytes printed as text. A query string or path segment
+//	       can carry a patient identifier; bytes in a message are usually a body.
 //
 // Both look at each argument's type and syntax, not where its value came from. A value
 // copied into a local variable first is judged by its type alone: for PHI009 that is
@@ -190,7 +191,7 @@ func outputRules(c *checker, path string, files []*ast.File) {
 				case o.only < 0:
 					// http.Error answers the client that sent the request, so echoing its
 					// own path value back is not a disclosure; PHI010 leaves it alone.
-					c.requestArg(a, o)
+					c.requestArg(a, verbs[i], o)
 				}
 			}
 			return true
@@ -338,9 +339,15 @@ var requestMethods = map[string]bool{"FormValue": true, "PathValue": true, "Refe
 
 // requestArg reports PHI010 for an output argument outside ingestion packages that is a
 // URL or is built from request input.
-func (c *checker) requestArg(e ast.Expr, o output) {
+func (c *checker) requestArg(e ast.Expr, verb rune, o output) {
 	t := c.info.TypeOf(e)
-	if t == nil || numeric(t) || c.containsPHI(t) {
+	if t == nil || numeric(t) || c.containsPHI(t) || verb == 'T' {
+		return
+	}
+	if isBytes(t) && verb != 'x' && verb != 'X' {
+		// Raw bytes in a message are almost always a body: an upstream response echoed
+		// into an error (io.ReadAll(res.Body)). %x of a digest is allowed.
+		c.report(e, "PHI010", "%s passed to %s: raw bytes, such as an upstream response body, can carry PHI. Report the status code or a constant instead", c.ts(t), o.name)
 		return
 	}
 	if call, ok := unparen(e).(*ast.CallExpr); ok {

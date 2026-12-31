@@ -1,0 +1,34 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the PHI gate reads .phi-baseline at the base revision
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: build
+        run: go build ./...
+      - name: vet
+        run: go vet ./...
+      - name: test
+        run: go test ./...
+      - name: PHI gate (phicheck and phibaseline)
+        env:
+          PHI_CANARY: fixtures/canary
+          # This repository's deliberately violating fixtures. Checked code may not import them.
+          PHI_EXCLUDE: 'fixtures/(app|app2|redteam|holes|fhirhandler/rawbody|sqlrepo/(attacks|bad)|ingestout/bad|requestout/bad)(/|$)'
+          # Pull requests compare with their base branch, pushes with the previous commit.
+          BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: bash ci/phi-gate.sh

@@ -3,6 +3,8 @@
 package good
 
 import (
+	"fmt"
+	"log"
 	"log/slog"
 	"net/http"
 )
@@ -17,4 +19,11 @@ func Auth(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// A digest printed in hex, and the type of a body read failure.
+func etag(sum []byte, err error) error {
+	slog.Info("stored", "etag", fmt.Sprintf("%x", sum))
+	log.Printf("etag %x", sum)
+	return fmt.Errorf("read body: %T", err)
 }
