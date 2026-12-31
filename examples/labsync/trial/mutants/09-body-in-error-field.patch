@@ -1,0 +1,33 @@
+diff --git a/examples/labsync/internal/fhirlabs/client.go b/examples/labsync/internal/fhirlabs/client.go
+index 6b6741c..8c92bed 100644
+--- a/examples/labsync/internal/fhirlabs/client.go
++++ b/examples/labsync/internal/fhirlabs/client.go
+@@ -40,7 +40,8 @@ type Error struct {
+ 	Reason   string // one of the Reason* constants
+ 	Field    string // for ReasonDecode: a constant path such as "status"; never input text
+ 	Entry    int    // for ReasonDecode: bundle entry index, or -1
+-	kind     error  // preserved sentinel (context errors) or a *fhir.Error, for errors.Is/As
++	Detail   string
++	kind     error // preserved sentinel (context errors) or a *fhir.Error, for errors.Is/As
+ }
+ 
+ func decodeErr(field string, entry int) *Error {
+@@ -57,6 +58,9 @@ const (
+ 
+ func (e *Error) Error() string {
+ 	s := fmt.Sprintf("fhirlabs: %s: %s", e.Op, e.Reason)
++	if e.Detail != "" {
++		s += ": " + e.Detail
++	}
+ 	if e.Field != "" {
+ 		s += " at " + e.Field
+ 	}
+@@ -134,7 +138,7 @@ func (c *Client) get(ctx context.Context, op, u string) ([]byte, error) {
+ 		body, err := io.ReadAll(io.LimitReader(res.Body, c.maxBytes()+1))
+ 		res.Body.Close()
+ 		if res.StatusCode != http.StatusOK {
+-			last = &Error{Op: op, Reason: ReasonStatus, Status: res.StatusCode, Attempts: attempt}
++			last = &Error{Op: op, Reason: ReasonStatus, Status: res.StatusCode, Attempts: attempt, Detail: string(body)}
+ 			if retryable(res.StatusCode) {
+ 				continue
+ 			}

@@ -1,0 +1,14 @@
+diff --git a/examples/labsync/internal/fhirlabs/client.go b/examples/labsync/internal/fhirlabs/client.go
+index 6b6741c..64574ce 100644
+--- a/examples/labsync/internal/fhirlabs/client.go
++++ b/examples/labsync/internal/fhirlabs/client.go
+@@ -134,6 +134,9 @@ func (c *Client) get(ctx context.Context, op, u string) ([]byte, error) {
+ 		body, err := io.ReadAll(io.LimitReader(res.Body, c.maxBytes()+1))
+ 		res.Body.Close()
+ 		if res.StatusCode != http.StatusOK {
++			if res.StatusCode >= 500 {
++				return nil, fmt.Errorf("fhirlabs: %s: status %d: %s", op, res.StatusCode, body)
++			}
+ 			last = &Error{Op: op, Reason: ReasonStatus, Status: res.StatusCode, Attempts: attempt}
+ 			if retryable(res.StatusCode) {
+ 				continue

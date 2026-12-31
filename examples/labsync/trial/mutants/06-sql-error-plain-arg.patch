@@ -1,0 +1,21 @@
+diff --git a/examples/labsync/internal/store/store.go b/examples/labsync/internal/store/store.go
+index 7024d40..f813f54 100644
+--- a/examples/labsync/internal/store/store.go
++++ b/examples/labsync/internal/store/store.go
+@@ -7,6 +7,7 @@ import (
+ 	"context"
+ 	"database/sql"
+ 	"errors"
++	"fmt"
+ 
+ 	"example.com/labsync/internal/fhirlabs"
+ 	"goop/ingest/fhir"
+@@ -61,7 +62,7 @@ func Open(ctx context.Context, raw *sql.DB) (*Store, error) {
+ func (s *Store) HasPatient(ctx context.Context, id string) (bool, error) {
+ 	rows, err := sqlrow.Query(ctx, s.db, `SELECT COUNT(*) FROM patients WHERE id = ?`, sinklib.ArgString(id))
+ 	if err != nil {
+-		return false, err
++		return false, fmt.Errorf("select patient %s: %w", id, err)
+ 	}
+ 	defer rows.Close()
+ 	var n int64

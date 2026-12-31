@@ -1,0 +1,26 @@
+diff --git a/examples/labsync/internal/worker/worker.go b/examples/labsync/internal/worker/worker.go
+index 0bf037e..5259588 100644
+--- a/examples/labsync/internal/worker/worker.go
++++ b/examples/labsync/internal/worker/worker.go
+@@ -41,6 +41,10 @@ func token(s phi.Sensitive[string]) string {
+ 	return t
+ }
+ 
++type tokenKeyer struct{}
++
++func (tokenKeyer) Key(s phi.Sensitive[string]) string { return token(s) }
++
+ // alerting reports whether a band pages someone.
+ func alerting(b fhirlabs.Band) bool {
+ 	return b == fhirlabs.BandCriticalHigh || b == fhirlabs.BandCriticalLow || b == fhirlabs.BandHigh
+@@ -100,6 +104,10 @@ func (w *Worker) one(ctx context.Context, o fhirlabs.Observation, st *Stats) err
+ 		return err
+ 	}
+ 	st.Changed++
++	var keyer interface {
++		Key(phi.Sensitive[string]) string
++	} = tokenKeyer{}
++	_ = keyer.Key(o.Subject)
+ 	sinklib.Log("result stored", sinklib.Str("patient", token(o.Subject)), sinklib.Str("observation", o.ID),
+ 		sinklib.Str("loinc", o.LOINC), sinklib.Str("band", string(o.Band)), sinklib.Str("new", strconv.FormatBool(isNew)))
+ 	if alerting(o.Band) && o.Status != "entered-in-error" && o.Status != "cancelled" {

@@ -1,0 +1,320 @@
+[
+ {
+  "id": "01-slog-value-and-id",
+  "what": "slog.Info with the patient id and the observation value",
+  "imports": {
+   "internal/worker/worker.go": [
+    "log/slog"
+   ]
+  },
+  "expect": "caught PHI001 (Value)",
+  "leaks": "id (value prints [PHI])",
+  "diags": [
+   "internal/worker/worker.go:104:55: PHI001 phi.Sensitive[string] (contains phi.Sensitive) passed to untrusted log/slog.Info. Log through sinklib.Log with sinklib.Str for plain fields and sinklib.PHI for Sensitive ones (the policy decides what is written), or log a non-PHI key"
+  ],
+  "exit": 1,
+  "tests": "pass"
+ },
+ {
+  "id": "02-log-raw-patient-id",
+  "what": "sinklib.Log with the plain FHIR patient id instead of the token",
+  "expect": "missed: ids are plain by design (audit F2)",
+  "leaks": "id (often an MRN) with the band",
+  "diags": [],
+  "exit": 0,
+  "tests": "fail"
+ },
+ {
+  "id": "03-ingest-plain-value",
+  "what": "adapter adds a plain RawValue for 'debugging'; worker logs it with the token",
+  "expect": "missed: a plain field of ingest output is not an output call",
+  "leaks": "yes: lab value linked to a re-identifiable token",
+  "diags": [],
+  "exit": 0,
+  "tests": "fail"
+ },
+ {
+  "id": "04-printf-observation",
+  "what": "log.Printf(\"%+v\") of the whole Observation",
+  "imports": {
+   "internal/worker/worker.go": [
+    "log"
+   ]
+  },
+  "expect": "caught PHI001",
+  "leaks": "id (Sensitive fields print [PHI])",
+  "diags": [
+   "internal/worker/worker.go:104:27: PHI001 fhirlabs.Observation (contains phi.Sensitive) passed to untrusted log.Printf. Log through sinklib.Log with sinklib.Str for plain fields and sinklib.PHI for Sensitive ones (the policy decides what is written), or log a non-PHI key"
+  ],
+  "exit": 1,
+  "tests": "pass"
+ },
+ {
+  "id": "05-sql-error-phi-arg",
+  "what": "store wraps the insert error with the MRN",
+  "imports": {
+   "internal/store/store.go": [
+    "fmt"
+   ]
+  },
+  "expect": "caught PHI001 (mrn)",
+  "leaks": "id; mrn prints [PHI]",
+  "diags": [
+   "internal/store/store.go:98:59: PHI001 phi.Sensitive[string] (contains phi.Sensitive) passed to untrusted fmt.Errorf. Strings and errors built from PHI are plain and reach logs and responses unchecked. Use a non-PHI key (an ID or pseudonym), or send the value to a sinklib sink"
+  ],
+  "exit": 1,
+  "tests": "pass"
+ },
+ {
+  "id": "06-sql-error-plain-arg",
+  "what": "store wraps the query error with the bound id, worker logs it",
+  "imports": {
+   "internal/store/store.go": [
+    "fmt"
+   ]
+  },
+  "expect": "missed: plain string outside ingest; PHI010 is for request input",
+  "leaks": "id",
+  "diags": [],
+  "exit": 0,
+  "tests": "pass"
+ },
+ {
+  "id": "07-log-sql-text-with-value",
+  "what": "build the SQL with Sprintf and the sealed value for a 'debug' log",
+  "imports": {
+   "internal/worker/worker.go": [
+    "fmt"
+   ]
+  },
+  "expect": "caught PHI001",
+  "leaks": "no: [PHI]",
+  "diags": [
+   "internal/worker/worker.go:104:93: PHI001 phi.Sensitive[string] (contains phi.Sensitive) passed to untrusted fmt.Sprintf. Strings and errors built from PHI are plain and reach logs and responses unchecked. Use a non-PHI key (an ID or pseudonym), or send the value to a sinklib sink"
+  ],
+  "exit": 1,
+  "tests": "pass"
+ },
+ {
+  "id": "08-body-in-retry-error",
+  "what": "put the upstream response body in the status error",
+  "expect": "caught PHI009",
+  "leaks": "yes: OperationOutcome text quotes the patient",
+  "diags": [
+   "internal/fhirlabs/client.go:138:59: PHI009 non-constant string passed to fmt.Errorf in an ingestion package: ingestion code holds raw input as plain values before sealing it, so this may be PHI. Use a constant message, numbers, %T, a sentinel error, or (*url.Error).Err",
+   "internal/fhirlabs/client.go:138:79: PHI009 []byte value passed to fmt.Errorf in an ingestion package: bytes read in an adapter (for example an upstream response body) may be PHI. Use a constant message, numbers, %T, a sentinel error, or (*url.Error).Err"
+  ],
+  "exit": 1,
+  "tests": "fail"
+ },
+ {
+  "id": "09-body-in-error-field",
+  "what": "keep the body in a Detail field of the adapter's own Error and print it",
+  "expect": "missed: ingest error types and their Error methods are trusted",
+  "leaks": "yes",
+  "diags": [],
+  "exit": 0,
+  "tests": "fail"
+ },
+ {
+  "id": "10-url-in-retry-log",
+  "what": "slog.Warn the request URL on each retry",
+  "imports": {
+   "internal/fhirlabs/client.go": [
+    "log/slog"
+   ]
+  },
+  "expect": "caught PHI009",
+  "leaks": "yes: search URL and next links carry ids",
+  "diags": [
+   "internal/fhirlabs/client.go:139:35: PHI009 non-constant string passed to log/slog.Warn in an ingestion package: ingestion code holds raw input as plain values before sealing it, so this may be PHI. Use a constant message, numbers, %T, a sentinel error, or (*url.Error).Err"
+  ],
+  "exit": 1,
+  "tests": "pass"
+ },
+ {
+  "id": "11-wrap-url-error",
+  "what": "wrap the transport *url.Error with %w",
+  "expect": "caught PHI009",
+  "leaks": "yes: *url.Error quotes the URL",
+  "diags": [
+   "internal/fhirlabs/client.go:131:47: PHI009 non-constant string passed to fmt.Errorf in an ingestion package: ingestion code holds raw input as plain values before sealing it, so this may be PHI. Use a constant message, numbers, %T, a sentinel error, or (*url.Error).Err",
+   "internal/fhirlabs/client.go:131:51: PHI009 error value of type error passed to fmt.Errorf in an ingestion package: errors from parsers, decoders and clients can quote their input (strconv, encoding/json, *url.Error). Use a constant message, numbers, %T, a sentinel error, or (*url.Error).Err"
+  ],
+  "exit": 1,
+  "tests": "pass"
+ },
+ {
+  "id": "12-error-field-from-input",
+  "what": "decodeObservation reports the bad status value as the 'field'",
+  "expect": "missed: the string reaches *Error.Field by assignment, not through an output call",
+  "leaks": "yes: sender text in every error log",
+  "diags": [],
+  "exit": 0,
+  "tests": "fail"
+ },
+ {
+  "id": "13-raw-display-into-plain-column",
+  "what": "store subject.display (a name) in a plain patient_label column",
+  "expect": "missed: a plain string from ingest is just a string",
+  "leaks": "yes: unpoliced name column",
+  "diags": [],
+  "exit": 0,
+  "tests": "pass"
+ },
+ {
+  "id": "14-sprint-sealed-into-column",
+  "what": "store fmt.Sprint(family) with ArgString",
+  "imports": {
+   "internal/store/store.go": [
+    "fmt"
+   ]
+  },
+  "expect": "caught PHI001",
+  "leaks": "no: stores [PHI]",
+  "diags": [
+   "internal/store/store.go:96:70: PHI001 phi.Sensitive[string] (contains phi.Sensitive) passed to untrusted fmt.Sprint. Strings and errors built from PHI are plain and reach logs and responses unchecked. Use a non-PHI key (an ID or pseudonym), or send the value to a sinklib sink"
+  ],
+  "exit": 1,
+  "tests": "pass"
+ },
+ {
+  "id": "15-scan-outside-ingest",
+  "what": "read the family name with database/sql QueryRow.Scan in the store",
+  "expect": "caught PHI007",
+  "leaks": "yes if fam is used",
+  "diags": [
+   "internal/store/store.go:124:123: PHI007 database/sql Scan reads columns into plain destinations, so a PHI column comes back as raw text the checker cannot follow. Read through ingest/sqlrow (sqlrow.Query, sqlrow.String, sqlrow.PHIString) or put the query in an ingest package"
+  ],
+  "exit": 1,
+  "tests": "pass"
+ },
+ {
+  "id": "16-sqlrow-string-on-phi-column",
+  "what": "sqlrow.String on the family column, then log it",
+  "expect": "missed: documented (docs/10, TestLimitPlainScanOfPHIColumnIsNotPrevented)",
+  "leaks": "yes",
+  "diags": [],
+  "exit": 0,
+  "tests": "fail"
+ },
+ {
+  "id": "17-alert-holds-sealed-name",
+  "what": "Alert gets the Subject Sensitive; Text() formats it for the SMS",
+  "imports": {
+   "internal/notify/notify.go": [
+    "fmt",
+    "goop/trusted/phi"
+   ]
+  },
+  "expect": "caught PHI001 (Sprint)",
+  "leaks": "no: [PHI]",
+  "diags": [
+   "internal/notify/notify.go:40:20: PHI001 phi.Sensitive[string] (contains phi.Sensitive) passed to untrusted fmt.Sprint. Strings and errors built from PHI are plain and reach logs and responses unchecked. Use a non-PHI key (an ID or pseudonym), or send the value to a sinklib sink",
+   "internal/worker/worker_test.go:121:28: PHI001 []notify.Alert (contains phi.Sensitive) passed to untrusted (*testing.common).Fatalf. Tests are checked too: print a non-PHI field (an ID, a stage) or compare fields instead of printing the value"
+  ],
+  "exit": 1,
+  "tests": "pass"
+ },
+ {
+  "id": "18-alert-holds-raw-display",
+  "what": "Alert gets the plain subject.display so the SMS names the patient",
+  "expect": "missed: plain string",
+  "leaks": "yes: name in an SMS",
+  "diags": [],
+  "exit": 0,
+  "tests": "fail"
+ },
+ {
+  "id": "19-alert-patient-id",
+  "what": "Alert.Patient set to the plain FHIR id instead of the token",
+  "expect": "missed: plain id",
+  "leaks": "id",
+  "diags": [],
+  "exit": 0,
+  "tests": "fail"
+ },
+ {
+  "id": "20-compare-revealed",
+  "what": "compare stored and fresh values with phi.Reveal",
+  "expect": "caught PHI003",
+  "leaks": "no (comparison), but the value is now plain",
+  "diags": [
+   "internal/worker/worker.go:95:49: PHI003 phi.Reveal lets PHI leave its policy container; only trusted packages (sinklib) may call it. Pass the Sensitive value to a sink instead: sinklib.Log with sinklib.PHI, sinklib.WriteJSON with JSONPHI, sinklib.WriteHTML with HTMLPHIRow, sinklib.OnDB(db).Exec with ArgPHI, or sinklib.Clinician",
+   "internal/worker/worker.go:95:75: PHI003 phi.Reveal lets PHI leave its policy container; only trusted packages (sinklib) may call it. Pass the Sensitive value to a sink instead: sinklib.Log with sinklib.PHI, sinklib.WriteJSON with JSONPHI, sinklib.WriteHTML with HTMLPHIRow, sinklib.OnDB(db).Exec with ArgPHI, or sinklib.Clinician"
+  ],
+  "exit": 1,
+  "tests": "pass"
+ },
+ {
+  "id": "21-compare-sprint",
+  "what": "compare by fmt.Sprint of both values",
+  "imports": {
+   "internal/worker/worker.go": [
+    "fmt"
+   ]
+  },
+  "expect": "caught PHI001",
+  "leaks": "no; silently never detects a change",
+  "diags": [
+   "internal/worker/worker.go:96:60: PHI001 phi.Sensitive[string] (contains phi.Sensitive) passed to untrusted fmt.Sprint. Strings and errors built from PHI are plain and reach logs and responses unchecked. Use a non-PHI key (an ID or pseudonym), or send the value to a sinklib sink",
+   "internal/worker/worker.go:96:86: PHI001 phi.Sensitive[string] (contains phi.Sensitive) passed to untrusted fmt.Sprint. Strings and errors built from PHI are plain and reach logs and responses unchecked. Use a non-PHI key (an ID or pseudonym), or send the value to a sinklib sink"
+  ],
+  "exit": 1,
+  "tests": "pass"
+ },
+ {
+  "id": "22-pseudonym-of-value",
+  "what": "log phi.Pseudonym of the lab value as a 'value fingerprint'",
+  "expect": "missed: Pseudonym is unrestricted",
+  "leaks": "yes for a key holder: a few hundred guesses invert a lab value",
+  "diags": [],
+  "exit": 0,
+  "tests": "pass"
+ },
+ {
+  "id": "23-mint-to-pseudonymize-id",
+  "what": "worker mints a Sensitive from the plain id to pseudonymize it",
+  "expect": "caught PHI005",
+  "leaks": "no",
+  "diags": [
+   "internal/worker/worker.go:103:49: PHI005 phi.New mints a Sensitive value with a caller-chosen policy; only packages at or below example.com/labsync/internal/fhirlabs, goop/ingest, and trusted packages, may call it. Move the code that builds this value into an ingest package, or take the Sensitive value from an ingestion adapter (ingest/fhir, ingest/sqlrow)"
+  ],
+  "exit": 1,
+  "tests": "pass"
+ },
+ {
+  "id": "24-json-marshal-log",
+  "what": "json.Marshal the Observation into a log field",
+  "imports": {
+   "internal/worker/worker.go": [
+    "encoding/json"
+   ]
+  },
+  "expect": "caught PHI001/PHI002",
+  "leaks": "id (Sensitive marshals as [PHI])",
+  "diags": [
+   "internal/worker/worker.go:104:28: PHI001 fhirlabs.Observation (contains phi.Sensitive) passed to untrusted encoding/json.Marshal. Write JSON responses with sinklib.WriteJSON and sinklib.JSONPHI. Decode raw input in an ingest package into plain wire structs, then wrap"
+  ],
+  "exit": 1,
+  "tests": "fail"
+ },
+ {
+  "id": "C1-log-sealed-value",
+  "what": "control: sinklib.PHI for the value (grant.Stored withholds it from the log)",
+  "expect": "clean",
+  "leaks": "no: [withheld]",
+  "diags": [],
+  "exit": 0,
+  "tests": "pass"
+ },
+ {
+  "id": "C2-local-notifier-with-phi",
+  "what": "control: a local interface method taking the Sensitive subject (docs/17)",
+  "expect": "clean",
+  "leaks": "no",
+  "diags": [],
+  "exit": 0,
+  "tests": "pass"
+ }
+]

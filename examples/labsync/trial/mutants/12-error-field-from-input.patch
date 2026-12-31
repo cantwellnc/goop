@@ -1,0 +1,13 @@
+diff --git a/examples/labsync/internal/fhirlabs/observation.go b/examples/labsync/internal/fhirlabs/observation.go
+index dbe8b31..e0a67ff 100644
+--- a/examples/labsync/internal/fhirlabs/observation.go
++++ b/examples/labsync/internal/fhirlabs/observation.go
+@@ -168,7 +168,7 @@ func (c *Client) decodeObservation(raw json.RawMessage) (Observation, string) {
+ 		return Observation{}, "meta.versionId"
+ 	}
+ 	if !statuses[w.Status] {
+-		return Observation{}, "status"
++		return Observation{}, "status " + w.Status
+ 	}
+ 	pid, ok := strings.CutPrefix(w.Subject.Reference, "Patient/")
+ 	if !ok || !restricted(pid, 64, idChar) {
