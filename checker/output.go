@@ -25,16 +25,6 @@ import (
 // value laundered through a variable of type string is missed (see docs/18-adoption.md).
 func init() { extraRules = append(extraRules, outputRules) }
 
-// inIngest reports whether path is at or below one of the ingestion paths.
-func (c *checker) inIngest(path string) bool {
-	for _, p := range c.ingest {
-		if path == p || strings.HasPrefix(path, p+"/") {
-			return true
-		}
-	}
-	return false
-}
-
 // output describes one call whose arguments become error text, log text or printed text.
 type output struct {
 	name   string // for messages

@@ -3,7 +3,8 @@
 // Rules (all errors are concrete, file:line:col, with a fix hint):
 //
 //	PHI001 a value whose type contains phi.Sensitive reaches a non-trusted external call,
-//	       or a call whose callee is unknown (func value / interface method)
+//	       an interface method declared outside the module, a function value through a
+//	       parameter that erases its type, or a function value from unchecked code
 //	PHI002 such a value is converted to an interface or type parameter (type erasure)
 //	PHI003 phi.Reveal / phi.Concretize / phi.Admits used outside trusted packages, or a
 //	       start-up-only setter (startup.go) referenced outside package main

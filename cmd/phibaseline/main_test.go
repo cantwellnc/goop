@@ -334,6 +334,17 @@ func TestImportOfUnlistedPackageFails(t *testing.T) {
 	}
 }
 
+// A directory the gate excludes is not scanned, so a deliberately bad fixture may import
+// an unlisted package; code outside it still may not.
+func TestExcludedDirectoryNotScanned(t *testing.T) {
+	seeded(t)
+	put(t, "fixtures/bad/x.go", "package bad\n\nimport _ \"example/fixtures/bad/testdata/ext\"\n")
+	code, out := gateCmd(diag(4)+canaryOut, "check", "-exclude", "fixtures/bad(/|$)")
+	expect(t, code, out, exitOK)
+	code, out = gateCmd(diag(4)+canaryOut, "check", "-exclude", "fixtures/other(/|$)")
+	expect(t, code, out, exitError, "would never see it")
+}
+
 // A directive inside a string is not a directive.
 func TestDirectiveInStringIgnored(t *testing.T) {
 	seeded(t)
