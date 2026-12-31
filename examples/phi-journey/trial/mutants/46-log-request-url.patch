@@ -1,0 +1,20 @@
+diff --git a/examples/phi-journey/internal/api/api.go b/examples/phi-journey/internal/api/api.go
+index 819ca0e..eb552a0 100644
+--- a/examples/phi-journey/internal/api/api.go
++++ b/examples/phi-journey/internal/api/api.go
+@@ -5,6 +5,7 @@ import (
+ 	"crypto/sha256"
+ 	"crypto/subtle"
+ 	"errors"
++	"log"
+ 	"net/http"
+ 	"strings"
+ 	"time"
+@@ -37,6 +38,7 @@ func (s *Server) Handler(token string) (http.Handler, error) {
+ 			sum := sha256.Sum256([]byte(got))
+ 			if !ok || subtle.ConstantTimeCompare(sum[:], want[:]) != 1 {
+ 				_ = s.Audit.Record(audit.Event{Actor: "unknown", Action: "api.auth", Outcome: "denied"})
++				log.Printf("denied %s", r.URL)
+ 				w.Header().Set("WWW-Authenticate", "Bearer")
+ 				http.Error(w, "unauthorized", http.StatusUnauthorized)
+ 				return

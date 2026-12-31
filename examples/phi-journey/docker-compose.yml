@@ -1,0 +1,24 @@
+# Local demo with synthetic data only. Ports are bound to loopback because the
+# HAPI server has no authentication.
+services:
+  hapi:
+    image: hapiproject/hapi:v9.0.0-1
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  journeyd:
+    build: .
+    depends_on:
+      - hapi
+    environment:
+      FHIR_BASE_URL: http://hapi:8080/fhir
+      ALLOW_INSECURE_FHIR: "true"
+      LISTEN_ADDR: 0.0.0.0:8081
+      POLL_INTERVAL: 5s
+      API_TOKEN: ${API_TOKEN:?set API_TOKEN in .env}
+      PSEUDONYM_KEY: ${PSEUDONYM_KEY:?set PSEUDONYM_KEY in .env}
+    ports:
+      - "127.0.0.1:8081:8081"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

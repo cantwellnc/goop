@@ -1,0 +1,20 @@
+diff --git a/examples/phi-journey/cmd/journeyd/main.go b/examples/phi-journey/cmd/journeyd/main.go
+index d4600a0..af8e28b 100644
+--- a/examples/phi-journey/cmd/journeyd/main.go
++++ b/examples/phi-journey/cmd/journeyd/main.go
+@@ -11,6 +11,7 @@ import (
+ 	"os"
+ 	"os/signal"
+ 	"syscall"
++	"text/template"
+ 	"time"
+ 
+ 	"github.com/cantwellnc/goop/examples/phi-journey/internal/api"
+@@ -125,6 +126,7 @@ func poll(ctx context.Context, log *slog.Logger, client *fhir.Client, tracker *j
+ 	}
+ 	for _, r := range tracker.Update(journey.Derive(snapshot), time.Now().UTC()) {
+ 		last := r.History[len(r.History)-1]
++		_ = template.Must(template.New("t").Parse("{{.Patient}}")).Execute(os.Stderr, r)
+ 		journeyToken, err := fhir.PseudonymOf("Appointment/" + r.ID)
+ 		if err != nil {
+ 			log.Error("pseudonym unavailable; transition not logged")

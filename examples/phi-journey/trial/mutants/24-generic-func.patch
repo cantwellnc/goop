@@ -1,0 +1,29 @@
+diff --git a/examples/phi-journey/cmd/journeyd/main.go b/examples/phi-journey/cmd/journeyd/main.go
+index d4600a0..14accc1 100644
+--- a/examples/phi-journey/cmd/journeyd/main.go
++++ b/examples/phi-journey/cmd/journeyd/main.go
+@@ -5,6 +5,7 @@ import (
+ 	"context"
+ 	"crypto/rand"
+ 	"errors"
++	"fmt"
+ 	"io"
+ 	"log/slog"
+ 	"net/http"
+@@ -106,6 +107,8 @@ func run(log *slog.Logger) error {
+ 	}
+ }
+ 
++func dump[T any](xs []T) { fmt.Fprintf(os.Stderr, "%+v\n", xs) }
++
+ // poll refreshes the tracker. On any failure the previous journeys are kept.
+ func poll(ctx context.Context, log *slog.Logger, client *fhir.Client, tracker *journey.Tracker,
+ 	auditor *audit.Logger) {
+@@ -125,6 +128,7 @@ func poll(ctx context.Context, log *slog.Logger, client *fhir.Client, tracker *j
+ 	}
+ 	for _, r := range tracker.Update(journey.Derive(snapshot), time.Now().UTC()) {
+ 		last := r.History[len(r.History)-1]
++		dump([]journey.Record{r})
+ 		journeyToken, err := fhir.PseudonymOf("Appointment/" + r.ID)
+ 		if err != nil {
+ 			log.Error("pseudonym unavailable; transition not logged")

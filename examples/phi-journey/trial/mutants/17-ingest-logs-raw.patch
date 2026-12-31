@@ -1,0 +1,20 @@
+diff --git a/examples/phi-journey/internal/fhir/client.go b/examples/phi-journey/internal/fhir/client.go
+index be02a7d..1218a48 100644
+--- a/examples/phi-journey/internal/fhir/client.go
++++ b/examples/phi-journey/internal/fhir/client.go
+@@ -8,6 +8,7 @@ import (
+ 	"errors"
+ 	"fmt"
+ 	"io"
++	"log/slog"
+ 	"net/http"
+ 	"net/url"
+ 	"strings"
+@@ -171,6 +172,7 @@ func patientActors(a *Appointment, raw json.RawMessage) {
+ 		return
+ 	}
+ 	for i, p := range plain.Participant {
++		slog.Debug("participant", "raw", p.Actor.Reference)
+ 		if id, ok := strings.CutPrefix(p.Actor.Reference, "Patient/"); !ok || id == "" {
+ 			a.Participant[i].Actor = PatientRef{}
+ 		}

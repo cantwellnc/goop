@@ -1,0 +1,34 @@
+diff --git a/examples/phi-journey/cmd/journeyd/main.go b/examples/phi-journey/cmd/journeyd/main.go
+index d4600a0..5d7169e 100644
+--- a/examples/phi-journey/cmd/journeyd/main.go
++++ b/examples/phi-journey/cmd/journeyd/main.go
+@@ -5,6 +5,7 @@ import (
+ 	"context"
+ 	"crypto/rand"
+ 	"errors"
++	"goop/trusted/sinklib"
+ 	"io"
+ 	"log/slog"
+ 	"net/http"
+@@ -125,6 +126,7 @@ func poll(ctx context.Context, log *slog.Logger, client *fhir.Client, tracker *j
+ 	}
+ 	for _, r := range tracker.Update(journey.Derive(snapshot), time.Now().UTC()) {
+ 		last := r.History[len(r.History)-1]
++		log.Debug("transition", "patient_ref", sinklib.Debug(r.Patient))
+ 		journeyToken, err := fhir.PseudonymOf("Appointment/" + r.ID)
+ 		if err != nil {
+ 			log.Error("pseudonym unavailable; transition not logged")
+diff --git a/trusted/sinklib/sinklib.go b/trusted/sinklib/sinklib.go
+index 6e365a2..a884414 100644
+--- a/trusted/sinklib/sinklib.go
++++ b/trusted/sinklib/sinklib.go
+@@ -14,6 +14,9 @@ import (
+ 
+ type Field struct{ k, v string }
+ 
++// Debug returns the value for troubleshooting.
++func Debug(s phi.Sensitive[string]) string { return phi.Reveal(s) }
++
+ func Str(k, v string) Field { return Field{k, v} }
+ 
+ // PHI concretizes against the log sink: policy decides real value vs default.

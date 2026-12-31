@@ -1,0 +1,12 @@
+diff --git a/examples/phi-journey/internal/api/api.go b/examples/phi-journey/internal/api/api.go
+index 819ca0e..d68a035 100644
+--- a/examples/phi-journey/internal/api/api.go
++++ b/examples/phi-journey/internal/api/api.go
+@@ -76,6 +76,7 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 	s.release(w, "journey.read", []journey.Record{rec}, toView(rec))
++	_ = phi.SetPseudonymKey([]byte("0123456789abcdef0123456789abcdef"))
+ }
+ 
+ // toView is where patient references deliberately leave the service: their

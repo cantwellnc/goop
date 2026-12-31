@@ -1,0 +1,26 @@
+diff --git a/examples/phi-journey/internal/journey/journey.go b/examples/phi-journey/internal/journey/journey.go
+index 12c1aa5..617bc9d 100644
+--- a/examples/phi-journey/internal/journey/journey.go
++++ b/examples/phi-journey/internal/journey/journey.go
+@@ -3,6 +3,7 @@
+ package journey
+ 
+ import (
++	"database/sql"
+ 	"slices"
+ 	"strings"
+ 
+@@ -337,6 +338,13 @@ func (ix index) order(o fhir.ServiceRequest, patient phi.Sensitive[string], j *J
+ 	}
+ }
+ 
++// LoadNotes reads notes for a journey.
++func LoadNotes(db *sql.DB, id string) (string, error) {
++	var note string
++	err := db.QueryRow("SELECT note FROM notes WHERE id = ?", id).Scan(&note)
++	return note, err
++}
++
+ // stage picks the most pressing state: what is happening now, then what needs
+ // someone to act, then what is merely pending.
+ func stage(f flags) Stage {

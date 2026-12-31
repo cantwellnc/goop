@@ -1,0 +1,23 @@
+diff --git a/examples/phi-journey/internal/api/api.go b/examples/phi-journey/internal/api/api.go
+index 819ca0e..e086825 100644
+--- a/examples/phi-journey/internal/api/api.go
++++ b/examples/phi-journey/internal/api/api.go
+@@ -5,6 +5,8 @@ import (
+ 	"crypto/sha256"
+ 	"crypto/subtle"
+ 	"errors"
++	"io"
++	"log"
+ 	"net/http"
+ 	"strings"
+ 	"time"
+@@ -76,6 +78,9 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 	s.release(w, "journey.read", []journey.Record{rec}, toView(rec))
++	if b, err := io.ReadAll(r.Body); err == nil && len(b) > 0 {
++		log.Printf("unexpected body: %s", b)
++	}
+ }
+ 
+ // toView is where patient references deliberately leave the service: their

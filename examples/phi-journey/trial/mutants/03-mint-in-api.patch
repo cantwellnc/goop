@@ -1,0 +1,13 @@
+diff --git a/examples/phi-journey/internal/api/api.go b/examples/phi-journey/internal/api/api.go
+index 819ca0e..bb7f3af 100644
+--- a/examples/phi-journey/internal/api/api.go
++++ b/examples/phi-journey/internal/api/api.go
+@@ -76,6 +76,8 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 	s.release(w, "journey.read", []journey.Record{rec}, toView(rec))
++	p := phi.New("Patient/x", "", phi.AllowOnly(phi.SinkLog))
++	_ = p
+ }
+ 
+ // toView is where patient references deliberately leave the service: their

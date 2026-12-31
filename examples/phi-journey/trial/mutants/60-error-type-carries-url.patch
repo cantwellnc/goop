@@ -1,0 +1,26 @@
+diff --git a/examples/phi-journey/internal/fhir/client.go b/examples/phi-journey/internal/fhir/client.go
+index be02a7d..660a786 100644
+--- a/examples/phi-journey/internal/fhir/client.go
++++ b/examples/phi-journey/internal/fhir/client.go
+@@ -81,10 +81,11 @@ type SearchError struct {
+ 	Resource string
+ 	Problem  string
+ 	Err      error
++	URL      string
+ }
+ 
+ func (e *SearchError) Error() string {
+-	msg := "fhir: " + e.Resource + " search"
++	msg := "fhir: " + e.Resource + " search " + e.URL
+ 	if e.Problem != "" {
+ 		msg += ": " + e.Problem
+ 	}
+@@ -122,7 +123,7 @@ func search[T any](ctx context.Context, c *Client, resourceType, elements string
+ 		}
+ 		b, err := c.get(ctx, next)
+ 		if err != nil {
+-			return nil, &SearchError{Resource: resourceType, Err: err}
++			return nil, &SearchError{Resource: resourceType, Err: err, URL: next}
+ 		}
+ 		for _, e := range b.Entry {
+ 			// Search bundles may also carry OperationOutcome entries.

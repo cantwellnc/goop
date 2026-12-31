@@ -1,0 +1,32 @@
+diff --git a/examples/phi-journey/internal/audit/audit.go b/examples/phi-journey/internal/audit/audit.go
+index 15aca51..4d28237 100644
+--- a/examples/phi-journey/internal/audit/audit.go
++++ b/examples/phi-journey/internal/audit/audit.go
+@@ -4,6 +4,7 @@ package audit
+ 
+ import (
+ 	"encoding/json"
++	"goop/trusted/phi"
+ 	"io"
+ 	"sync"
+ 	"time"
+@@ -11,12 +12,13 @@ import (
+ 
+ // Event describes one access. Patients holds pseudonyms, never identifiers.
+ type Event struct {
+-	Time     time.Time `json:"time"`
+-	Actor    string    `json:"actor"`
+-	Action   string    `json:"action"`
+-	Outcome  string    `json:"outcome"`
+-	Patients []string  `json:"patients,omitempty"`
+-	Count    int       `json:"count,omitempty"`
++	Time     time.Time             `json:"time"`
++	Actor    string                `json:"actor"`
++	Action   string                `json:"action"`
++	Outcome  string                `json:"outcome"`
++	Patients []string              `json:"patients,omitempty"`
++	Count    int                   `json:"count,omitempty"`
++	Subject  phi.Sensitive[string] `json:"subject,omitempty"`
+ }
+ 
+ // Logger writes events. It is safe for concurrent use.
