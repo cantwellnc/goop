@@ -36,8 +36,9 @@ team would, and `fixtures/redteam/httpplain` for the plain `json.NewEncoder(w).E
 **A body is an ordered list of typed fields, not `any`.** `JSONField` has unexported members and
 constructors for string, int64, bool, Sensitive string, Sensitive int64, object and array of
 objects. There is no path from a struct, map or `any` into it, so no reflection and no
-`MarshalJSON` hook can pick up a value the caller did not hand over as a `Sensitive`. The top
-level is always an object. Order is preserved. Floats and null are not offered; add them here when
+`MarshalJSON` hook can pick up a value the caller did not hand over as a `Sensitive`. Order is
+preserved. (The top level was always an object; `docs/16-library-api.md` adds `JSONValue` and
+`WriteJSONValue` for top-level arrays and scalars and for arrays of scalars.) Floats and null are not offered; add them here when
 needed (with a review).
 
 **Concretize at write time, against one fixed sink.** The field keeps the `Sensitive`. The sink

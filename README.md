@@ -8,9 +8,9 @@ is built on `golang.org/x/tools/go/analysis`.
 
 | Path | What it is |
 | --- | --- |
-| `trusted/phi` | `Sensitive[T]`: a value with a policy and a default |
-| `trusted/sinklib` | The only way PHI leaves: typed log and clinician-UI sinks. `Log` goes to stdout unless a `LogDestination` is registered at start-up |
-| `ingest/` | Where `Sensitive` values are created. `ingest/fake` is a stub |
+| `trusted/phi` | `Sensitive[T]`: a value with a policy and a default. `Equal` compares two values. `Pseudonym` is a keyed HMAC token, safe to log (key set once at start-up with `SetPseudonymKey`). `DecodeJSON` decodes a body into `Sensitive` fields whose `phi:"sink,..."` tags name their sinks (ingest only) |
+| `trusted/sinklib` | The only way PHI leaves: typed log, clinician-UI, JSON/HTML response and database sinks. `Log` goes to stdout unless a `LogDestination` is registered at start-up. `WriteJSON` writes an object; `WriteJSONValue` writes any `JSONValue` (`ValArr`, `ValStrs`, `ValPHI`, ...) |
+| `ingest/` | Where `Sensitive` values are created. `ingest/fake` is a stub; `ingest/fake/json.go` shows `DecodeJSON` |
 | `checker/` | Analyzer for PHI001 to PHI005, PHI007 and PHI008 (`checker.Analyzer`); PHI006 is reserved |
 | `cmd/phicheck` | Its command: standalone or `go vet -vettool` |
 | `CODEOWNERS` | Protects the trusted code and the checker |
@@ -72,8 +72,12 @@ analyzed module and can be overridden:
   through an adapter such as `fhir.FromRequest`. It does not cover `r.FormValue`/`ParseForm`
   (they also read the URL query), the URL itself, or any non-`net/http` input. Neither rule
   checks test files. See `docs/14-closing-holes.md`.
-- Branching on a `Sensitive` value is impossible, but data you leave unwrapped
-  (such as a lab value) can still be revealed by what you do after branching on it.
+- Branching on a `Sensitive` value is impossible except on `phi.Equal`, which leaks whether two
+  values are the same (one bit, for record linkage). Data you leave unwrapped (such as a lab
+  value) can still be revealed by what you do after branching on it.
+- `phi.Pseudonym` links every record under one key, and the key's holder can test guesses.
+  `phi:` tags on an ingest struct choose policies, as `phi.AllowOnly` does, and the checker cannot
+  judge them. See `docs/16-library-api.md`.
 
 The `track-b` branch adds workflow rules and a Temporal example on top of this one.
 
@@ -106,7 +110,7 @@ go build -o "$tmp/phibaseline" ./cmd/phibaseline
 
 # Every package, as module-relative directories, minus this repository's deliberately
 # violating fixtures. Real code must not import what is left out.
-bad='fixtures/(app|app2|redteam|holes|fhirhandler/rawbody)(/|$)'
+bad='fixtures/(app|app2|redteam|holes|fhirhandler/rawbody|sqlrepo/(bad|attacks))(/|$)'
 pkgs=$(go list -f '{{.ImportPath}}' ./... | sed -n 's|^goop/|./|p' | grep -Ev "^\./($bad|fixtures/canary$)")
 deps=$(go list -deps -test $pkgs)
 if grep -Eq "^goop/$bad" <<<"$deps"; then echo "checked code imports an excluded fixture"; exit 1; fi
