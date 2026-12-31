@@ -59,3 +59,9 @@ func foreign(v phi.Sensitive[string]) {
 
 // Interfaces declared outside the module stay reported.
 func external(s ext.Iface, v phi.Sensitive[string]) { s.Send(v) } // want PHI001 PHI001
+
+// A type argument is vetted like a conversion: constrained calls Send with PHI.
+func typeArg(v phi.Sensitive[string]) {
+	constrained(ext.Sender{}, v)       // want PHI002
+	constrained[printer](printer{}, v) // ok
+}

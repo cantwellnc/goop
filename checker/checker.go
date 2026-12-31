@@ -784,6 +784,10 @@ func sinkHint(fn *types.Func) string {
 		return "Write JSON responses with sinklib.WriteJSON and sinklib.JSONPHI. Decode raw input in an ingest package into plain wire structs, then wrap"
 	case pkg == "html/template", pkg == "text/template":
 		return "Render with sinklib.WriteHTML (sinklib.HTMLPHIRow, sinklib.HTMLPHIText)"
+	case pkg == "database/sql" && fn.Name() == "Scan":
+		return "Read PHI columns with ingest/sqlrow (sqlrow.Query with sqlrow.PHIString), which wraps each value with its policy"
+	case pkg == "testing":
+		return "Tests are checked too: print a non-PHI field (an ID, a stage) or compare fields instead of printing the value"
 	case pkg == "database/sql", strings.HasPrefix(pkg, "database/sql/"):
 		return "Write with sinklib.OnDB(db).Exec(ctx, query, sinklib.ArgPHI(v), ...) and read with ingest/sqlrow (sqlrow.Query, sqlrow.PHIString)"
 	}
@@ -944,6 +948,31 @@ func (c *checker) sealedTrusted(t types.Type) bool {
 	return false
 }
 
+// constraintImpl vets type arguments the way foreignImpl vets conversions: a method
+// called on a type parameter whose constraint carries PHI may be called with PHI
+// (see call), so the type argument must not implement it with unchecked code.
+func (c *checker) constraintImpl(id *ast.Ident, inst types.Instance) {
+	var tps *types.TypeParamList
+	switch o := c.info.Uses[id].(type) {
+	case *types.Func:
+		if sig, ok := o.Type().(*types.Signature); ok {
+			tps = sig.TypeParams()
+		}
+	case *types.TypeName:
+		if n, ok := o.Type().(*types.Named); ok {
+			tps = n.TypeParams()
+		}
+	}
+	if tps == nil {
+		return
+	}
+	for i := 0; i < tps.Len() && i < inst.TypeArgs.Len(); i++ {
+		if bound := tps.At(i).Constraint(); c.containsPHI(bound) {
+			c.foreignImpl(id, inst.TypeArgs.At(i), bound)
+		}
+	}
+}
+
 // genericInstance flags instantiating an untrusted generic *type* with a PHI-bearing
 // type argument: inside its methods the value is a bare type parameter, which the
 // type-shape analysis cannot follow (red-team miss: Box[P].Show prints a T field).
@@ -952,6 +981,7 @@ func (c *checker) genericInstance(id *ast.Ident) {
 	if !ok {
 		return
 	}
+	c.constraintImpl(id, inst)
 	tn, ok := c.info.Uses[id].(*types.TypeName)
 	if !ok || tn.Pkg() == nil || c.trusted[tn.Pkg().Path()] {
 		return
