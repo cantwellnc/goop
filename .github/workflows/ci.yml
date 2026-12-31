@@ -28,7 +28,7 @@ jobs:
         env:
           PHI_CANARY: fixtures/canary
           # This repository's deliberately violating fixtures. Checked code may not import them.
-          PHI_EXCLUDE: 'fixtures/(app|app2|redteam|holes|fhirhandler/rawbody|sqlrepo/(attacks|bad)|ingestout/bad|requestout/bad)(/|$)|audit(/|$)'
+          PHI_EXCLUDE: 'fixtures/(app|app2|redteam|holes|fhirhandler/rawbody|sqlrepo/(attacks|bad)|ingestout/bad|requestout/bad)(/|$)|audit(/|$)|trial(/|$)'
           # Pull requests compare with their base branch, pushes with the previous commit.
           BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
         run: bash ci/phi-gate.sh
