@@ -74,7 +74,7 @@ if [[ -n $exclude ]]; then
 fi
 
 "$tmp/phicheck" "${pkgs[@]}" "./$canary" >"$tmp/out" 2>&1 || true
-"$tmp/phibaseline" check -strict -canary "$canary" <"$tmp/out"
+"$tmp/phibaseline" check -strict -canary "$canary" -exclude "$exclude" <"$tmp/out"
 
 if [[ -n $base ]]; then
 	if ! git show "$base:.phi-baseline" >"$tmp/base" 2>/dev/null; then

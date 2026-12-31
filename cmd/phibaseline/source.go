@@ -35,7 +35,7 @@ type module struct {
 
 // scanModule reads every package "./..." would cover, looking for the directive and
 // for source constructs that would let code dodge the gate.
-func scanModule(root, canary string) (*module, error) {
+func scanModule(root, canary string, exclude *regexp.Regexp) (*module, error) {
 	modPath, err := modulePath(root)
 	if err != nil {
 		return nil, err
@@ -59,6 +59,9 @@ func scanModule(root, canary string) (*module, error) {
 		rel, err := filepath.Rel(root, p)
 		if err != nil {
 			return err
+		}
+		if exclude != nil && rel != "." && exclude.MatchString(filepath.ToSlash(rel)) {
+			return filepath.SkipDir
 		}
 		return m.scanDir(root, filepath.ToSlash(rel))
 	})

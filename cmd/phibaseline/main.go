@@ -20,6 +20,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -36,7 +37,7 @@ func main() {
 }
 
 type options struct {
-	root, baseline, canary                 string
+	root, baseline, canary, exclude        string
 	init, allowNew, allowUnchecked, strict bool
 }
 
@@ -58,6 +59,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fs.StringVar(&o.root, "root", "", "module root (default: nearest directory with go.mod)")
 		fs.StringVar(&o.baseline, "baseline", "", "baseline file (default: <root>/"+defaultBaseline+")")
 		fs.StringVar(&o.canary, "canary", "", "module-relative directory of deliberate violations (required)")
+		fs.StringVar(&o.exclude, "exclude", "", "extended regexp of module-relative directories the gate leaves out of the check; their sources are not scanned (the gate separately rejects checked code that imports them)")
 		if cmd == "write" {
 			fs.BoolVar(&o.init, "init", false, "create a baseline that does not exist yet")
 			fs.BoolVar(&o.allowNew, "allow-new", false, "permit adding violations to the baseline")
@@ -115,7 +117,13 @@ func gate(cmd string, o options, stdin io.Reader, out io.Writer) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	mod, err := scanModule(root, canary)
+	var exclude *regexp.Regexp
+	if o.exclude != "" {
+		if exclude, err = regexp.Compile("^(" + o.exclude + ")"); err != nil {
+			return 0, fmt.Errorf("-exclude: %w", err)
+		}
+	}
+	mod, err := scanModule(root, canary, exclude)
 	if err != nil {
 		return 0, err
 	}

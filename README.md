@@ -79,7 +79,7 @@ checked. Each diagnostic is `file:line:col: CODE message`. Paths can be overridd
 | --- | --- |
 | `-phi` | `goop/trusted/phi` |
 | `-trusted` (replaces the list) | `goop/trusted/phi`, `goop/trusted/sinklib` |
-| `-ingest` (replaces the list; packages at or below these may mint PHI) | `<module>/ingest` or the `phicheck.json` list, and `goop/ingest` |
+| `-ingest` (replaces the list; these packages and those below them may mint PHI and read raw input) | `<module>/ingest` or the `phicheck.json` list, and `goop/ingest` |
 | `-module` | the analyzed module |
 | `-tags` | none |
 
@@ -103,8 +103,17 @@ Under `go vet` flags are spelled `-phicheck.ingest=...`. Gate CI on the standalo
   directory. Per-platform files that declare the same names therefore fail the run.
 - cgo outside trusted packages fails the run. `fixtures/redteam/cgo` is such a case, so
   `phicheck ./...` exits 2 in this repository.
-- Passing PHI to any interface method is reported, including your own repository or store
-  interfaces. Use a concrete type, or a sink in `sinklib`.
+- PHI may be passed to a method of an interface declared in your module (a repository, a
+  notifier) and to a function value (a closure, a test helper's callback), with the PHI type
+  in the parameter: every implementation is checked code, so a leak is reported where it
+  prints. An interface whose methods take or return PHI is itself tracked as PHI: converting
+  a store to it is fine, printing it or storing it as `any` is not. Still reported: methods
+  of interfaces declared elsewhere, parameters of type `any` or another interface, a type
+  from outside the module implementing your interface, and function values taken from
+  outside the module. A package outside the module that imports your PHI types could still
+  hand you an implementation through `any` and a type assertion; the checker assumes none.
+- Putting PHI into `context.WithValue`, `sync.Map`, `sync.Pool` or an `error` is reported:
+  each stores it behind an interface that later code can print. Keep a non-PHI key there.
 - PHI007 forbids `database/sql` `Scan` outside `ingest/` and `trusted/`, so a PHI column is read
   through `ingest/sqlrow`. It cannot tell PHI columns from others, so every raw `Scan` in
   application code is reported; it does not cover other database libraries (sqlx, ORMs) or
@@ -168,7 +177,7 @@ except `PHI_EXCLUDE` (this repository's deliberately violating fixtures) plus th
 
 ```sh
 PHI_CANARY=fixtures/canary \
-PHI_EXCLUDE='fixtures/(app|app2|redteam|holes|fhirhandler/rawbody|sqlrepo/(attacks|bad)|ingestout/bad|requestout/bad)(/|$)|audit(/|$)' \
+PHI_EXCLUDE='fixtures/(app|app2|redteam|holes|fhirhandler/rawbody|sqlrepo/(attacks|bad)|ingestout/bad|requestout/bad)(/|$)|audit(/|$)|trial(/|$)' \
 BASE_REF=origin/main bash ci/phi-gate.sh
 ```
 
