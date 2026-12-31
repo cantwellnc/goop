@@ -26,7 +26,7 @@ var (
 // the chart page, stored, and returned by the notes API.
 type NoteRequest struct {
 	Category string                `json:"category"`
-	Text     phi.Sensitive[string] `json:"text" phi:"clinician-ui,database,api-response"`
+	Text     phi.Sensitive[string] `json:"text" phi:"served"`
 }
 
 // DecodeNote reads and decodes a note request body.

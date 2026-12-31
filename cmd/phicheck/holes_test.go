@@ -23,6 +23,9 @@ func TestHoles(t *testing.T) {
 		"audit/fixtures/policywiden",
 		"audit/fixtures/queryrows",
 		"audit/fixtures/heldcaught",
+		// Library API (docs/16): phi tags name grants; no constant pseudonym key.
+		"fixtures/redteam/libapi",
+		"fixtures/redteam/pseudokey",
 	} {
 		t.Run(dir, func(t *testing.T) {
 			ex := scan(t, dir)

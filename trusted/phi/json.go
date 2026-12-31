@@ -4,15 +4,15 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
-	"strings"
 )
 
 // Decoding JSON into Sensitive fields. An ingestion adapter declares a struct whose
-// PHI fields are Sensitive and names each field's sinks in a `phi` tag:
+// PHI fields are Sensitive and names each field's grant in a `phi` tag: one of the
+// reviewed grants in grants.go (clinician-only, stored, served), or "-" for none.
 //
 //	type Patient struct {
 //		ID   string                `json:"id"`
-//		Name phi.Sensitive[string] `json:"name" phi:"clinician-ui,api-response"`
+//		Name phi.Sensitive[string] `json:"name" phi:"served"`
 //		Note phi.Sensitive[string] `json:"note" phi:"-"` // admits no sink
 //	}
 //	var p Patient
@@ -20,9 +20,10 @@ import (
 //
 // DecodeJSON is the policy-minting counterpart of New: phicheck allows it only in
 // ingest and trusted packages (PHI005). The tag on the nearest enclosing struct field
-// applies, through pointers, slices, arrays and map values, so `phi:"log"` on a
-// []Sensitive[string] covers every element. Each decoded Sensitive gets
-// AllowOnly(those sinks) and T's zero value as its default. A field that is absent or
+// applies, through pointers, slices, arrays and map values, so `phi:"stored"` on a
+// []Sensitive[string] covers every element. Each decoded Sensitive gets the grant's
+// policy and T's zero value as its default. A tag cannot name sinks directly, so it
+// cannot admit the log; phicheck checks tag values statically (PHI005). A field that is absent or
 // null stays a zero Sensitive, which admits nothing.
 
 var (
@@ -40,10 +41,6 @@ var (
 type TagError struct{ Field, Problem string }
 
 func (e *TagError) Error() string { return "phi: field " + e.Field + ": " + e.Problem }
-
-var knownSinks = map[Sink]bool{
-	SinkLog: true, SinkClinicianUI: true, SinkAnalytics: true, SinkDatabase: true, SinkAPIResponse: true,
-}
 
 // DecodeJSON decodes one JSON value into the struct v points to, as json.Unmarshal
 // does (unknown keys are ignored), and gives every decoded Sensitive the policy its
@@ -85,15 +82,13 @@ func isSensitive(t reflect.Type) bool { return reflect.PointerTo(t).Implements(s
 func checkTags(t reflect.Type, tag, path string, seen map[reflect.Type]bool) error {
 	if isSensitive(t) {
 		if tag == "" {
-			return &TagError{Field: path, Problem: "Sensitive field has no phi tag (name its sinks, or phi:\"-\" for none)"}
+			return &TagError{Field: path, Problem: "Sensitive field has no phi tag (name a grant: clinician-only, stored or served; or phi:\"-\" for none)"}
 		}
 		if tag == "-" {
 			return nil
 		}
-		for _, s := range strings.Split(tag, ",") {
-			if !knownSinks[Sink(strings.TrimSpace(s))] {
-				return &TagError{Field: path, Problem: "phi tag names an unknown sink"}
-			}
+		if _, ok := GrantSinks(tag); !ok {
+			return &TagError{Field: path, Problem: "phi tag is not a reviewed grant (clinician-only, stored, served) or \"-\""}
 		}
 		return nil
 	}
@@ -199,10 +194,7 @@ func policyOf(tag string, outer Policy) Policy {
 	case "-":
 		return nil
 	}
-	var sinks []Sink
-	for _, s := range strings.Split(tag, ",") {
-		sinks = append(sinks, Sink(strings.TrimSpace(s)))
-	}
+	sinks, _ := GrantSinks(tag) // checkTags refused any other value
 	return AllowOnly(sinks...)
 }
 

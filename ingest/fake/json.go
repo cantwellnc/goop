@@ -3,12 +3,12 @@ package fake
 import "goop/trusted/phi"
 
 // Visit is a JSON body an adapter decodes straight into Sensitive fields. The phi
-// tag on each field names the sinks its value may reach; phi:"-" admits none.
+// tag on each field names its grant (clinician-only, stored, served); phi:"-" admits none.
 type Visit struct {
 	ID     string                  `json:"id"`
-	Name   phi.Sensitive[string]   `json:"name" phi:"clinician-ui,api-response"`
-	MRN    phi.Sensitive[string]   `json:"mrn" phi:"database"`
-	Age    phi.Sensitive[int64]    `json:"age" phi:"api-response"`
+	Name   phi.Sensitive[string]   `json:"name" phi:"served"`
+	MRN    phi.Sensitive[string]   `json:"mrn" phi:"stored"`
+	Age    phi.Sensitive[int64]    `json:"age" phi:"served"`
 	Notes  []phi.Sensitive[string] `json:"notes" phi:"-"`
 	Status string                  `json:"status"`
 }

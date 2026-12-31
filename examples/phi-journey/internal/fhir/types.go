@@ -18,7 +18,7 @@ type Reference struct {
 // returned by the API to its authenticated callers): TestPatientTagIsServed
 // keeps the two in step.
 type PatientRef struct {
-	Reference phi.Sensitive[string] `json:"reference" phi:"clinician-ui,database,api-response"`
+	Reference phi.Sensitive[string] `json:"reference" phi:"served"`
 }
 
 // Coding is a code from a code system.

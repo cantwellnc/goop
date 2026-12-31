@@ -8,7 +8,7 @@ import (
 )
 
 type addr struct {
-	City phi_   `json:"city" phi:"api-response"`
+	City phi_   `json:"city" phi:"served"`
 	Zip  phi_   `json:"zip"  phi:"-"`
 	Kind string `json:"kind"`
 }
@@ -17,15 +17,15 @@ type phi_ = Sensitive[string]
 
 type visit struct {
 	ID      string             `json:"id"`
-	Name    phi_               `json:"name" phi:"clinician-ui, api-response"`
-	Age     Sensitive[int64]   `json:"age" phi:"log"`
-	Tags    []phi_             `json:"tags" phi:"database"`
+	Name    phi_               `json:"name" phi:"served"`
+	Age     Sensitive[int64]   `json:"age" phi:"stored"`
+	Tags    []phi_             `json:"tags" phi:"stored"`
 	Home    *addr              `json:"home"`
 	Past    []addr             `json:"past"`
-	ByCode  map[string]phi_    `json:"by_code" phi:"analytics"`
-	Missing phi_               `json:"missing" phi:"log"`
-	Null    phi_               `json:"null" phi:"log"`
-	Ptr     *Sensitive[string] `json:"ptr" phi:"log"`
+	ByCode  map[string]phi_    `json:"by_code" phi:"clinician-only"`
+	Missing phi_               `json:"missing" phi:"served"`
+	Null    phi_               `json:"null" phi:"served"`
+	Ptr     *Sensitive[string] `json:"ptr" phi:"stored"`
 	Nested  map[string][]addr  `json:"nested"`
 	hidden  Sensitive[string]
 }
@@ -48,12 +48,12 @@ func TestDecodeJSON(t *testing.T) {
 	}
 	cases := []c{
 		{"name", Reveal(v.Name), []Sink{SinkClinicianUI, SinkAPIResponse}, []Sink{SinkLog}},
-		{"tags[1]", Reveal(v.Tags[1]), []Sink{SinkDatabase}, []Sink{SinkLog}},
+		{"tags[1]", Reveal(v.Tags[1]), []Sink{SinkDatabase}, []Sink{SinkLog, SinkAPIResponse}},
 		{"home.city", Reveal(v.Home.City), []Sink{SinkAPIResponse}, []Sink{SinkLog}},
 		{"home.zip", Reveal(v.Home.Zip), nil, []Sink{SinkLog, SinkAPIResponse, SinkDatabase}},
-		{"past[0].city", Reveal(v.Past[0].City), []Sink{SinkAPIResponse}, []Sink{SinkDatabase}},
-		{"by_code.a", Reveal(v.ByCode["a"]), []Sink{SinkAnalytics}, []Sink{SinkLog}},
-		{"ptr", Reveal(*v.Ptr), []Sink{SinkLog}, nil},
+		{"past[0].city", Reveal(v.Past[0].City), []Sink{SinkAPIResponse}, []Sink{SinkLog}},
+		{"by_code.a", Reveal(v.ByCode["a"]), []Sink{SinkClinicianUI}, []Sink{SinkLog, SinkDatabase}},
+		{"ptr", Reveal(*v.Ptr), []Sink{SinkDatabase}, []Sink{SinkLog, SinkAPIResponse}},
 		{"nested", Reveal(v.Nested["x"][0].City), []Sink{SinkAPIResponse}, []Sink{SinkLog}},
 	}
 	want := map[string]string{"name": "Jane Roe", "tags[1]": "t2", "home.city": "Springfield", "home.zip": "12345",
@@ -73,11 +73,11 @@ func TestDecodeJSON(t *testing.T) {
 			}
 		}
 	}
-	if Reveal(v.Age) != 42 || !Admits(v.Age, SinkLog) || Concretize(v.Age, SinkAPIResponse) != 0 {
+	if Reveal(v.Age) != 42 || !Admits(v.Age, SinkDatabase) || Concretize(v.Age, SinkAPIResponse) != 0 {
 		t.Error("age: value, policy or zero default wrong")
 	}
 	for _, s := range []Sensitive[string]{v.Missing, v.Null, v.hidden} {
-		if Reveal(s) != "" || Admits(s, SinkLog) {
+		if Reveal(s) != "" || Admits(s, SinkClinicianUI) {
 			t.Error("absent, null and unexported fields must stay zero and admit nothing")
 		}
 	}
@@ -116,16 +116,22 @@ func TestDecodeJSONTags(t *testing.T) {
 		N []Sensitive[string]
 	}
 	type typo struct {
-		N Sensitive[string] `phi:"logs"`
+		N Sensitive[string] `phi:"serve"`
+	}
+	type sink struct { // a sink name is not a grant: a tag cannot admit the log
+		N Sensitive[string] `phi:"log"`
+	}
+	type sinks struct {
+		N Sensitive[string] `phi:"clinician-ui,api-response"`
 	}
 	type inner struct{ N Sensitive[string] }
 	type deep struct {
-		Items []inner `phi:"log"` // the tag does not reach past a struct: inner.N needs its own
+		Items []inner `phi:"served"` // the tag does not reach past a struct: inner.N needs its own
 	}
 	type embedded struct {
 		addrHolder
 	}
-	for _, v := range []any{&untagged{}, &untaggedSlice{}, &typo{}, &deep{}, &embedded{}} {
+	for _, v := range []any{&untagged{}, &untaggedSlice{}, &typo{}, &sink{}, &sinks{}, &deep{}, &embedded{}} {
 		var te *TagError
 		if err := DecodeJSON([]byte(`{}`), v); !errors.As(err, &te) {
 			t.Errorf("%T: want TagError even with no data, got %v", v, err)
@@ -139,13 +145,13 @@ func TestDecodeJSONTags(t *testing.T) {
 }
 
 type addrHolder struct {
-	N Sensitive[string] `phi:"log"`
+	N Sensitive[string] `phi:"served"`
 }
 
 // Errors must never quote the input: json's own errors can hold a number or a character.
 func TestDecodeJSONErrorsNeverEchoInput(t *testing.T) {
 	type num struct {
-		N Sensitive[int64] `json:"n" phi:"log"`
+		N Sensitive[int64] `json:"n" phi:"stored"`
 		P int64            `json:"p"`
 	}
 	for in, want := range map[string]error{
@@ -172,21 +178,44 @@ func TestDecodeJSONErrorsNeverEchoInput(t *testing.T) {
 // (outside DecodeJSON) mints values that admit nothing.
 func TestDecodeJSONCannotRelabel(t *testing.T) {
 	type one struct {
-		N Sensitive[string] `json:"n" phi:"log"`
-		M Sensitive[string] `json:"m" phi:"log"`
+		N Sensitive[string] `json:"n" phi:"stored"`
+		M Sensitive[string] `json:"m" phi:"stored"`
 	}
-	v := one{N: New("kept", "", AllowOnly(SinkClinicianUI))}
+	v := one{N: New("kept", "", AllowOnly(SinkAPIResponse))}
 	if err := DecodeJSON([]byte(`{"m":"x"}`), &v); err != nil {
 		t.Fatal(err)
 	}
-	if Admits(v.N, SinkLog) || !Admits(v.N, SinkClinicianUI) || !Admits(v.M, SinkLog) {
+	if Admits(v.N, SinkDatabase) || !Admits(v.N, SinkAPIResponse) || !Admits(v.M, SinkDatabase) {
 		t.Fatal("an existing value was relabelled, or the decoded one was not sealed")
 	}
 	var w one
 	if err := json.Unmarshal([]byte(`{"n":"raw"}`), &w); err != nil {
 		t.Fatal(err)
 	}
-	if Reveal(w.N) != "raw" || Admits(w.N, SinkLog) || Concretize(w.N, SinkLog) != "" {
+	if Reveal(w.N) != "raw" || Admits(w.N, SinkDatabase) || Concretize(w.N, SinkDatabase) != "" {
 		t.Fatal("plain json.Unmarshal must give a value that admits nothing")
+	}
+}
+
+// Every grant DecodeJSON accepts is the same reviewed sink set ingest/grant uses, and none
+// admits the log or analytics.
+func TestGrantTable(t *testing.T) {
+	if got := GrantNames(); strings.Join(got, ",") != "clinician-only,stored,served" {
+		t.Fatalf("grants = %v", got)
+	}
+	for _, n := range GrantNames() {
+		s, _ := GrantSinks(n)
+		for _, k := range s {
+			if k == SinkLog || k == SinkAnalytics {
+				t.Errorf("grant %s admits %s", n, k)
+			}
+		}
+		s[0] = SinkLog // a copy: mutating it changes nothing
+		if again, _ := GrantSinks(n); again[0] == SinkLog {
+			t.Errorf("GrantSinks(%s) returned the table itself", n)
+		}
+	}
+	if _, ok := GrantSinks("log"); ok {
+		t.Error("a sink name is not a grant")
 	}
 }

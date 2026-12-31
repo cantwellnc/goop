@@ -6,9 +6,9 @@
 // from the database (audit finding W1). With Grant the caller chooses among the
 // lines below, all of them reviewed, and none admits the log or analytics sinks.
 //
-// A grant that must admit another sink is a new line here, with its reason, and a
-// CODEOWNERS review. Do not widen an existing grant: values already stored under
-// it were written on the understanding of its current meaning.
+// The sinks of each grant are defined in trusted/phi/grants.go, so that a `phi`
+// struct tag for phi.DecodeJSON names the same grants. A new grant is an entry there
+// and a constant here, with a CODEOWNERS review.
 package grant
 
 import (
@@ -36,14 +36,28 @@ const (
 	Served
 )
 
-var table = map[Grant]struct {
+// table maps each Grant to its entry in phi's reviewed grant table (trusted/phi/
+// grants.go), which also backs DecodeJSON's phi tags, so the two cannot drift.
+var table = func() map[Grant]struct {
 	name  string
 	sinks []phi.Sink
-}{
-	ClinicianOnly: {"clinician-only", []phi.Sink{phi.SinkClinicianUI}},
-	Stored:        {"stored", []phi.Sink{phi.SinkClinicianUI, phi.SinkDatabase}},
-	Served:        {"served", []phi.Sink{phi.SinkClinicianUI, phi.SinkDatabase, phi.SinkAPIResponse}},
-}
+} {
+	t := map[Grant]struct {
+		name  string
+		sinks []phi.Sink
+	}{}
+	for g, name := range map[Grant]string{ClinicianOnly: "clinician-only", Stored: "stored", Served: "served"} {
+		sinks, ok := phi.GrantSinks(name)
+		if !ok {
+			panic("grant: " + name + " is not in phi's grant table")
+		}
+		t[g] = struct {
+			name  string
+			sinks []phi.Sink
+		}{name, sinks}
+	}
+	return t
+}()
 
 // Valid reports whether g is one of the reviewed grants.
 func (g Grant) Valid() bool { _, ok := table[g]; return ok }
