@@ -221,36 +221,6 @@ func (c *checker) restrictedUse(id *ast.Ident, stack []ast.Node) {
 	c.report(node, "PHI005", "phi.%s mints a Sensitive value with a caller-chosen policy; only %s and %s/trusted may call it. Take the Sensitive value from the Event or an ingestion adapter", fn.Name(), strings.Join(c.ingest, ", "), c.module)
 }
 
-// startupOnly are functions outside phi that only start-up code may call, keyed by
-// module-relative package path and name. They choose where trusted sinks send data.
-var startupOnly = map[string]string{
-	"trusted/sinklib.SetClinicianUI":    "it chooses where clinician-visible PHI is written, and the destination receives cleartext",
-	"trusted/sinklib.SetLogDestination": "it chooses where log lines go, and a line can hold PHI that a policy admits to the log sink",
-}
-
-// startupPrefixes are the module-relative directories whose packages (and test
-// files anywhere) may call startupOnly functions. Give them human owners in CODEOWNERS.
-var startupPrefixes = []string{"cmd/", "services/"}
-
-func (c *checker) startupUse(id *ast.Ident, stack []ast.Node, fn *types.Func, why string) {
-	var node ast.Node = id
-	if len(stack) >= 2 {
-		if sel, ok := stack[len(stack)-2].(*ast.SelectorExpr); ok && sel.Sel == id {
-			node = sel
-		}
-	}
-	if c.isTestFile(node.Pos()) {
-		return
-	}
-	rel := strings.TrimPrefix(c.pkg.Path(), c.module+"/")
-	for _, p := range startupPrefixes {
-		if strings.HasPrefix(rel, p) {
-			return
-		}
-	}
-	c.report(node, "PHI003", "%s may only be called from start-up code under %s (%s)", fn.Name(), strings.Join(startupPrefixes, " or "), why)
-}
-
 func enclosingSig(stack []ast.Node, info *types.Info) *types.Signature {
 	for i := len(stack) - 1; i >= 0; i-- {
 		switch f := stack[i].(type) {

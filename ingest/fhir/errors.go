@@ -20,6 +20,7 @@ const (
 	ReasonMissing     Reason = "missing required field"
 	ReasonResource    Reason = "not a Patient resource"
 	ReasonContentType Reason = "unsupported content type"
+	ReasonOption      Reason = "invalid option"
 	ReasonInternal    Reason = "internal error"
 )
 

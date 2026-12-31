@@ -3,37 +3,42 @@
 Scope: `trusted/phi/sink_db.go`, `sink_http.go`, `trusted/sinklib/{db,http}.go`, `ingest/sqlrow`,
 `ingest/fhir`, `trusted/phi` as needed. Nothing outside `audit/` was changed. All data is synthetic.
 
-Reproduce everything (from the worktree root):
+**Status (branch `ta-bypasses`).** Every finding is now fixed, with a passing regression test, or
+a known limit, with a skipped test that states the reason; `go test ./...` passes. The tests that
+failed on purpose were renamed: `TestFindingX` became `TestFixedX` (the assertion now passes) or
+`TestKnownLimitX` (`t.Skip`; delete the skip to see the original failure). Checker fixes are also
+pinned by `// want` lines in the fixtures, run by `TestHoles` in `cmd/phicheck`, and by
+`TestStartupOnlyFromMain` and `TestLowLevelFiles` there. The mechanisms are in
+`docs/14-closing-holes.md`, section D. The findings below describe the code as audited.
 
-    go vet ./...                                   # compiles, exit 0
-    go test ./audit/ -run TestFinding              # 10 FAIL, each is a finding below
-    go test ./audit/ -run TestHeld                 # passes: attacks that did not work
-    go test ./audit/fixtures/asmpeek/              # FAIL (finding A1), arm64 only
+Reproduce (from the repository root):
+
+    go test ./audit/...                            # TestFixed* and TestHeld* pass, TestKnownLimit* skip
     go build -o $SCRATCH/phicheck ./cmd/phicheck
-    $SCRATCH/phicheck ./audit/fixtures/{policywiden,queryrows,asmpeek}   # each exit 0 (checker accepts)
-    $SCRATCH/phicheck ./audit/fixtures/heldcaught                        # exit 1, 14 diagnostics (control)
-    audit/startupshim.sh                           # S1, copies the repo to a temp dir
+    $SCRATCH/phicheck ./audit/fixtures/{policywiden,queryrows,asmpeek}   # each exit 1 now (was 0)
+    $SCRATCH/phicheck ./audit/fixtures/heldcaught                        # exit 1, 15 diagnostics (control)
+    audit/startupshim.sh                           # S1: both runs exit 1 now (shim-only was 0)
 
-`audit/` contains deliberately failing tests: exclude it from the CI `go test ./...` line (the README's
-CI script lists packages from `go list`; add `audit` to its excluded set).
+`audit/` and its fixtures violate the rules on purpose: they are in the README CI script's
+excluded set for phicheck. `go test ./...` includes them.
 
 ## Summary
 
-| ID | Sev | Category | One line |
-|---|---|---|---|
-| A1 | high | checker miss | A package with a `.s` file reads a Sensitive's raw value; phicheck exit 0 |
-| W1 | high | checker miss + policy | `sqlrow.PHIString` takes any func as policy: a clinician-only value is read back as log-visible cleartext |
-| S1 | medium | checker miss | `SetClinicianUI` restriction is bypassed by a shim package under `cmd/` |
-| W2 | medium | sink bug | `DB.QueryRows` sanitises the query error but its `*sql.Rows` errors quote PHI args |
-| F1 | medium | sink bug / doc contradiction | `ward` accepts spaces: "Jane Doe" lands in a plain, loggable string |
-| H1 | medium | sink bug | Response sink leaves `CDN-Cache-Control`, `Surrogate-Control`, `Expires`, ACAO from earlier middleware |
-| W3 | low | documented limit (checker miss) | `QueryRows` + plain `Scan` returns a PHI column as a string; phicheck exit 0 |
-| F2 | low | documented limit | `id` accepts SSN-, DOB- and name-shaped values (id is the log correlation key) |
-| H2 | low | sink bug | `WriteJSON`/`WriteHTML` wrap the writer's error with `%w`; a quoting writer leaks the body into the returned error |
-| H3 | low | sink bug | Response sinks ask `Admits` and `Concretize` separately; an impure policy makes `Withheld` wrong |
-| H4 | low | sink bug / documented limit | Headers committed earlier: no-store silently not applied, nil error |
-| P1 | low | sink bug | `phi.AllowOnly` keeps the caller's slice, so a policy can be widened after creation |
-| P2 | info | policy | FHIR grants are clinician-ui only: correct and enforced, but a dead end (no DB or API path) |
+| ID | Sev | Category | One line | Status |
+|---|---|---|---|---|
+| A1 | high | checker miss | A package with a `.s` file reads a Sensitive's raw value; phicheck exit 0 | **Fixed.** PHI004 for `.s`/`.S`/`.sx`/`.syso` files and body-less funcs outside trusted code (`checker/lowlevel.go`). `TestFixedA1_AssemblyReported`, `TestLowLevelFiles` |
+| W1 | high | checker miss + policy | `sqlrow.PHIString` takes any func as policy: a clinician-only value is read back as log-visible cleartext | **Fixed.** `PHIString` takes a reviewed `grant.Grant` (`ingest/grant`); PHI005 for the type name `phi.Policy` and funcs converted to it outside ingest/trusted. `TestFixedW1_*`. Residual: the reader still picks among reviewed grants (widest `Served`, none admits log) |
+| S1 | medium | checker miss | `SetClinicianUI` restriction is bypassed by a shim package under `cmd/` | **Fixed.** Start-up-only setters only from `package main` (or tests); list in `checker/startup.go`. `TestStartupOnlyFromMain`, `startupshim.sh` |
+| W2 | medium | sink bug | `DB.QueryRows` sanitises the query error but its `*sql.Rows` errors quote PHI args | **Fixed.** Returns `*sinklib.Rows`, all errors sanitised. `TestFixedW2_*` |
+| F1 | medium | sink bug / doc contradiction | `ward` accepts spaces: "Jane Doe" lands in a plain, loggable string | **Fixed.** `ward` is `[A-Za-z0-9.-]{1,16}`; docs/12 corrected. `TestFixedF1_*` |
+| H1 | medium | sink bug | Response sink leaves `CDN-Cache-Control`, `Surrogate-Control`, `Expires`, ACAO from earlier middleware | **Fixed** for cache headers (also `Cloudflare-CDN-Cache-Control`, `Age`). **Known limit** for ACAO: CORS is a deployment decision; documented in docs/11 |
+| W3 | low | documented limit (checker miss) | `QueryRows` + plain `Scan` returns a PHI column as a string; phicheck exit 0 | **Fixed.** PHI007 for sinklib `QueryRows`/`Rows.Scan` outside ingest/trusted. `TestFixedW3_*` |
+| F2 | low | documented limit | `id` accepts SSN-, DOB- and name-shaped values (id is the log correlation key) | **Known limit.** Shape cannot tell an MRN from an id; fix is logging a keyed pseudonym (start-up key setter in progress elsewhere) |
+| H2 | low | sink bug | `WriteJSON`/`WriteHTML` wrap the writer's error with `%w`; a quoting writer leaks the body into the returned error | **Fixed.** `sinklib.ErrWrite`, sentinels kept. `TestFixedH2_*` |
+| H3 | low | sink bug | Response sinks ask `Admits` and `Concretize` separately; an impure policy makes `Withheld` wrong | **Known limit.** Needs a single resolve call in `trusted/phi` (owned elsewhere). Not reachable from service code now: only ingest/trusted can write a policy, and grants are pure |
+| H4 | low | sink bug / documented limit | Headers committed earlier: no-store silently not applied, nil error | **Known limit.** No reliable detection in `net/http`; documented in docs/11 |
+| P1 | low | sink bug | `phi.AllowOnly` keeps the caller's slice, so a policy can be widened after creation | **Fixed.** Copies its argument. `TestFixedP1_*` |
+| P2 | info | policy | FHIR grants are clinician-ui only: correct and enforced, but a dead end (no DB or API path) | **Fixed.** `fhir.Options.Grant`: `ClinicianOnly` (default), `Stored` (+database), `Served` (+api-response). `TestFixedP2_*`, `TestGrantPerOption` |
 
 There are no critical findings. No path was found that makes `fhir.Patient` PHI reach a sink its policy denies,
 using only the typed APIs.

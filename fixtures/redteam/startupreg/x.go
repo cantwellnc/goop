@@ -1,4 +1,4 @@
-// Only start-up code under cmd/ or services/ may choose where the clinician sink
+// Only start-up code (package main) may choose where the clinician sink
 // writes, and no untrusted code may probe a policy.
 package startupreg
 

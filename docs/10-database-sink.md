@@ -31,13 +31,14 @@ rows, err := sqlrow.Query(ctx, db, `SELECT id, ward, name, phone FROM patients W
 defer rows.Close()
 if rows.Next() {
     err = rows.Scan(sqlrow.String(&p.ID), sqlrow.String(&p.Ward),
-        sqlrow.PHIString(&p.Name, "[withheld]", policy),   // policy comes from the ingestion boundary
-        sqlrow.PHIString(&p.Phone, "[withheld]", policy))
+        sqlrow.PHIString(&p.Name, "[withheld]", grant.Stored),   // a reviewed grant from ingest/grant
+        sqlrow.PHIString(&p.Phone, "[withheld]", grant.Stored))
 }
 ```
 
-A policy that is to be written back must name the sink: `phi.AllowOnly(phi.SinkClinicianUI, phi.SinkDatabase)`.
-`SinkDatabase` is never implied by another sink.
+A value that is to be written back must be sealed under a grant that names the database sink:
+`grant.Stored` (clinician-ui, database) or `grant.Served` (also api-response). `SinkDatabase` is
+never implied by another sink.
 
 ## Decisions
 
@@ -72,16 +73,23 @@ A policy that is to be written back must name the sink: `phi.AllowOnly(phi.SinkC
 6. **`DeniedError` has a plain `string` sink field.** The checker treats any struct holding a
    `phi.*` named type as PHI-bearing, so a `phi.Sink` field would make `errors.As(err, &den)`
    in application code a PHI001.
-7. **Reads live in `ingest/sqlrow` because minting needs `phi.New`.** The caller passes the
-   policy and placeholder at the boundary. `PHIString` rejects a nil policy (a value nobody can
-   read) and a NULL column is an error. Scanning is all-or-nothing: temporaries are filled
+7. **Reads live in `ingest/sqlrow` because minting needs `phi.New`.** The caller names a
+   reviewed grant (`ingest/grant`) and a placeholder at the boundary; it cannot pass a
+   `phi.Policy` (audit W1: a func literal admitting every sink widened a clinician-only value
+   to the log on read-back). `PHIString` rejects an invalid grant and a NULL column is an error.
+   The grant is not stored with the row, so the reader still chooses among the reviewed grants;
+   the widest is `grant.Served`, and none admits the log. Scanning is all-or-nothing: temporaries are filled
    first, destinations are assigned only if the whole row scanned, and temporaries are cleared
    after a failure.
-8. **`sqlrow.Query` hides `*sql.Rows`; `sinklib.DB.QueryRows` does not.** `QueryRows` must be
-   exported so `sqlrow` can use it. Application code should call `sqlrow.Query` only.
-9. **A repository that chooses policies lives under `ingest/`** (`example` does), because it
-   calls `phi.AllowOnly`. A repository elsewhere takes a ready-made `phi.Policy` from an ingest
-   package. `phi.Policy` as a type is not restricted.
+8. **`sqlrow.Query` hides the rows; `sinklib.DB.QueryRows` returns `*sinklib.Rows`.**
+   `QueryRows` must be exported so `sqlrow` can use it. It returns a wrapper, not `*sql.Rows`,
+   whose `Next`/`Scan`/`Err`/`Close` errors keep only sentinels (audit W2: a driver's iteration
+   error quoted the bound PHI argument). `QueryRows` and `Rows.Scan` are PHI007 outside
+   `ingest/` and `trusted/` (audit W3), so application code calls `sqlrow.Query` only.
+9. **A repository that mints values lives under `ingest/`** (`example` does), because it
+   calls `phi.New`. A repository elsewhere reads with `sqlrow.PHIString(.., grant.X)`.
+   Outside `ingest/` and `trusted/`, naming the type `phi.Policy` or converting a func to it is
+   PHI005, so a new ingest API that took a policy would not reopen W1 unnoticed.
 10. **`Arg` redacts itself** under `fmt`, JSON and `slog`. `fmt` cannot call methods on an
     unexported struct field, so a struct holding an `Arg` would otherwise print the Sensitive's
     fields. The checker also reports `Arg` going to untrusted code, since it is PHI-bearing.
@@ -103,10 +111,10 @@ inside `trusted/`.
   is a leak. Sentinels are matched with `errors.Is` and re-created, never wrapped.
 - New `Arg` kinds: check `Format`/`String` redaction still holds and that `bind` has a case
   (the default branch must stay an error).
-- `sqlrow`: every `phi.New` takes its policy from the caller or a named ingest function;
+- `sqlrow`: every `phi.New` takes its policy from a reviewed `grant.Grant`, never a caller's `phi.Policy`;
   nothing logs or stores `raw`; a failed scan assigns nothing and clears temporaries.
-- Anything new that exposes `*sql.Rows`, `*sql.Row` or a `sql.Scanner` to callers: that is a raw
-  read path. Be suspicious of `QueryRows` callers outside `ingest/`; `grep QueryRows` in review.
+- Anything new that exposes `*sql.Rows`, `*sql.Row`, `*sinklib.Rows` or a `sql.Scanner` to
+  callers: that is a raw read path. `QueryRows` outside `ingest/` is PHI007; inside it, review.
 - `SinkDatabase` stays opt-in. No policy helper should add it by default.
 - Tests still cover: round trip, denial writes nothing (including a flapping policy), driver
   echo withheld on write, read and iteration, the redaction of `Arg`, and the documented limit.
@@ -132,7 +140,8 @@ inside `trusted/`.
 - **Scanning a PHI column into a plain destination.** `sqlrow.String(&s)` on the `name` column
   returns the raw text, and the checker cannot know the column is PHI. This is asserted in
   `TestLimitPlainScanOfPHIColumnIsNotPrevented`. That remains true inside `ingest/`. Outside
-  it, `rows.Scan` / `row.Scan` from `database/sql` is now reported as PHI007 (`docs/14-closing-holes.md`),
+  it, `rows.Scan` / `row.Scan` from `database/sql` and sinklib's `QueryRows` / `Rows.Scan` are
+  reported as PHI007 (`docs/14-closing-holes.md`),
   so application code cannot read a column into a plain variable except through
   `sqlrow.String`/`Int`, where the choice of a plain column is explicit in the code. Choosing
   `sqlrow.String` for a PHI column is still not detected; the mitigation is review: a PHI column

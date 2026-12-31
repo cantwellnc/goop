@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"goop/ingest/grant"
 	"goop/ingest/sqlrow"
 	"goop/ingest/sqlrow/example"
 	"goop/trusted/phi"
@@ -185,10 +186,13 @@ func TestPHIStringNeedsPolicy(t *testing.T) {
 	}
 	defer rows.Close()
 	var s phi.Sensitive[string]
-	if err := rows.Scan(sqlrow.PHIString(&s, "[withheld]", nil)); err == nil {
-		t.Fatal("nil policy must be rejected")
+	if err := rows.Scan(sqlrow.PHIString(&s, "[withheld]", 0)); err == nil {
+		t.Fatal("the zero grant must be rejected")
 	}
-	if err := rows.Scan(sqlrow.PHIString(nil, "[withheld]", phi.AllowOnly(phi.SinkClinicianUI))); err == nil {
+	if err := rows.Scan(sqlrow.PHIString(&s, "[withheld]", grant.Grant(200))); err == nil {
+		t.Fatal("an unreviewed grant number must be rejected")
+	}
+	if err := rows.Scan(sqlrow.PHIString(nil, "[withheld]", grant.ClinicianOnly)); err == nil {
 		t.Fatal("nil destination must be rejected")
 	}
 	if err := rows.Scan(sqlrow.Col{}); err == nil {
@@ -196,7 +200,7 @@ func TestPHIStringNeedsPolicy(t *testing.T) {
 	}
 }
 
-// A scanned value carries the policy the caller gave at the boundary: one that
+// A scanned value carries the grant the caller named at the boundary: one that
 // does not admit the database is refused when written back.
 func TestScannedPolicyIsEnforcedOnWriteBack(t *testing.T) {
 	ctx := context.Background()
@@ -214,7 +218,7 @@ func TestScannedPolicyIsEnforcedOnWriteBack(t *testing.T) {
 	var id, ward string
 	var nm phi.Sensitive[string]
 	if err := rows.Scan(sqlrow.String(&id), sqlrow.String(&ward),
-		sqlrow.PHIString(&nm, "[withheld]", phi.AllowOnly(phi.SinkClinicianUI)), sqlrow.String(&ward)); err != nil {
+		sqlrow.PHIString(&nm, "[withheld]", grant.ClinicianOnly), sqlrow.String(&ward)); err != nil {
 		t.Fatal(err)
 	}
 	before := f.stmts

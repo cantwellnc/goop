@@ -32,29 +32,46 @@ All fixtures are synthetic.
   skipping unknown subtrees would make "what was read" depend on unreviewed input.
   `ward` is a local convention, not a FHIR element.
 
-## Policy table
+## Policy: reviewed grants
 
 All PHI is sealed through one function, `seal(kind, value)`, the only `phi.New` call in the
-package, looking up `policies`. Default for every field: `"[withheld]"`.
+package, under the read's grant. Default for every field: `"[withheld]"`.
+
+The grant is `Options.Grant`, one of the reviewed, named policies in `ingest/grant`. The service
+names one; it never writes a `phi.Policy` (audit P2: with clinician-ui only there was no
+sanctioned way to persist or serve a record, which pushed services to write their own policy on
+read-back, finding W1). All fields of one read share the grant, so moving a value between fields
+cannot widen it. An unknown grant fails the read (`ReasonOption`).
+
+| `Options.Grant` | Sinks that see the real value | When |
+| --- | --- | --- |
+| zero, `grant.ClinicianOnly` | clinician-ui | Display only. The default. |
+| `grant.Stored` | clinician-ui, database | The service keeps the record (`sinklib.ArgPHI`) and reads it back with `sqlrow.PHIString(.., grant.Stored)`. |
+| `grant.Served` | clinician-ui, database, api-response | An endpoint whose callers are entitled to the record (`sinklib.WriteJSON`/`WriteHTML`). |
+
+No grant admits `log` or `analytics` (`ingest/grant` `TestTable`). `TestGrantPerOption` checks
+every populated field against the database, API, clinician and log sinks through `sinklib`.
+
+Why the default is clinician-ui only, per field:
 
 | Field | Sinks that see the real value | Reason |
 | --- | --- | --- |
 | name (family, given, text) | clinician-ui | Direct identifier. Not log: logs are copied to tools and people outside the care team. `Patient.ID` is the correlation key for logs. |
 | identifier value (MRN and others) | clinician-ui | Direct identifier and a join key across systems. Same reason; not log even though it is "just a number". |
 | birthDate | clinician-ui | Direct identifier in combination, and a full date is one of the HIPAA Safe Harbor elements. Analytics would need a derived value (year or age band), which is a new field, not a wider policy. |
-| telecom value | clinician-ui | Direct identifier. No outbound-notification sink exists in `phi`; when one is added, a line in `policies` and a review are the cost of granting it. |
+| telecom value | clinician-ui | Direct identifier. No outbound-notification sink exists in `phi`; when one is added, a line in `ingest/grant` and a review are the cost of granting it. |
 | address parts | clinician-ui | Street, city and postal code are identifiers or quasi-identifiers. State and country could allow analytics, but nothing consumes that sink and unused grants are risk. |
 
 No field allows `analytics` or `log`. A grant a service does not need is only exposure.
 `TestPolicyAllFieldsClinicianOnly` checks every populated field against both sinks through
-`sinklib`; a zero `Sensitive` (absent field) fails closed.
+`sinklib` with the default; a zero `Sensitive` (absent field) fails closed.
 
 Plain fields and why they are not wrapped:
 
 | Field | Check | Why |
 | --- | --- | --- |
-| `ID` | letters, digits, `-`, `.`; 1 to 64 | Needed for logs and lookups; the shape rules out free text such as `Jane Doe`. |
-| `Ward` | letters, digits, space, `.`, `-`, `_`; 1 to 32 | Same. |
+| `ID` | letters, digits, `-`, `.`; 1 to 64 | Needed for logs and lookups; the shape rules out multi-word free text such as `Jane Doe`, not a single word or an MRN (see below). |
+| `Ward` | letters, digits, `.`, `-`; 1 to 16 | Same. No space (audit F1: `Jane Doe` used to fit). |
 | `Use`, `System`, identifier `Kind` | fixed list | Cannot hold input text. |
 | identifier `system`, coding `system`/`display` | validated as strings, then dropped | Sender-chosen text that nothing needs. |
 
@@ -112,10 +129,11 @@ Outside those limits PHI008 is enforced; inside `ingest/` a reviewer must catch 
 
 This is a trusted area; the checker reports nothing here that a human reviewer must catch.
 
-1. `phi.New` still appears exactly once (in `seal`), and every call of `seal` uses a `kind`
-   that has an entry in `policies`.
-2. Any new or widened policy: justify the sink in this document and in the PR. Never grant
-   `log` to an identifier. A new `kind` must have a table entry and a test row.
+1. `phi.New` still appears exactly once (in `seal`), and it uses the read's grant from
+   `ingest/grant`, never a policy written here.
+2. A new grant, or a field that needs a different grant from the rest: a line in
+   `ingest/grant` (never widen an existing one), justified here and in the PR. Never grant
+   `log` to an identifier. A new `kind` must have a test row.
 3. No path from an input string to an error: `fail` takes constants and indexes only; nothing
    uses `fmt.Errorf`, `%w`, `err.Error()` of a dependency, or `fmt.Sprintf` with a decoded
    value; no `Unwrap`. Check new imports (`strconv`, `url`, `net` parsers all quote input).
@@ -128,7 +146,7 @@ This is a trusted area; the checker reports nothing here that a human reviewer m
 7. Tests still run: `TestErrorsNeverEchoInput`, `TestRandomMutations`, `FuzzRead` seeds, and
    `phicheck ./ingest/fhir` exits 0.
 8. No new exported function that returns a raw string derived from a sealed value, and no
-   exported mutable policy (the `policies` variable is package-private).
+   exported mutable policy (the grant table in `ingest/grant` is package-private).
 
 ## What remains unprotected
 
@@ -137,10 +155,13 @@ This is a trusted area; the checker reports nothing here that a human reviewer m
 - Shape is checked, meaning is not. `id` or `ward` can contain a name or MRN that happens to
   fit the character set (`TestKnownLimitShapeNotMeaning`: `"id":"MRN-7731905"` is accepted).
   A sender that puts PHI in `id` defeats the split between plain and wrapped.
-- No sink to persist, serve or send. `sinklib` has no database, JSON-response or
-  notification sink, so the example stores `fhir.Patient` in memory and the GET handler returns
-  only `id`, `ward` and a count. Real persistence needs a trusted sink that binds and scans
-  `Sensitive` values; until then teams are pushed back toward plain-string records.
+- No notification sink. Persisting and serving exist now: `sinklib.DB` with `ArgPHI`
+  (docs/10) and `sinklib.WriteJSON`/`WriteHTML` (docs/11), reached by reading with
+  `Options{Grant: grant.Stored}` or `grant.Served`. The grant is not stored with the row, so
+  the reader names it again on read-back (`sqlrow.PHIString`); a wrong choice is bounded by
+  `grant.Served` and never reaches the log.
+- `id` is logged as received, and FHIR logical ids are often MRNs (audit F2, known limit).
+  The fix is to log a keyed pseudonym of the id instead, not a stricter shape.
 - `sinklib.Clinician` no longer writes to stdout. `sinklib.Log` still does unless a destination is registered.
 - `Sensitive` copies keep their policy: code can move a phone number into a name field of
   another struct. All fields here share one policy, so nothing is widened, but the type does

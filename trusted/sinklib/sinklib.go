@@ -34,7 +34,7 @@ var ErrLogDestinationAlreadySet = errors.New("sinklib: log destination already r
 
 // SetLogDestination chooses the process-wide destination of Log. The first call wins;
 // later calls fail, so code that runs after startup cannot redirect log lines.
-// phicheck restricts it to start-up code (cmd/ or services/), like SetClinicianUI.
+// phicheck restricts it to start-up code (package main), like SetClinicianUI.
 func SetLogDestination(d LogDestination) error {
 	if d == nil {
 		return errors.New("sinklib: nil log destination")
@@ -88,9 +88,8 @@ var ErrNoClinicianUI = errors.New("sinklib: no clinician UI registered; value dr
 
 // SetClinicianUI chooses the process-wide clinician destination. The first call wins;
 // later calls fail, so code that runs after startup cannot redirect cleartext.
-// RESTRICTED: phicheck must report any call outside the module's main package and
-// trusted packages (the entry is in docs/11-http-sinks.md). Until the checker has
-// that entry, this is a review rule, not an enforced one.
+// RESTRICTED: phicheck reports any reference outside package main and test files
+// (PHI003; the list is startupOnly in checker/startup.go).
 func SetClinicianUI(ui ClinicianUI) error {
 	if ui == nil {
 		return errors.New("sinklib: nil clinician UI")

@@ -1,7 +1,7 @@
 // Package sqlrow is the read side of the database sink: it scans SQL columns into
 // phi.Sensitive values. Minting a Sensitive needs phi.New, which only ingestion code
-// may call, so this package lives under ingest/ and the caller supplies the policy
-// at the boundary. The raw column text goes from the driver into a local variable
+// may call, so this package lives under ingest/ and the caller names a reviewed
+// grant (ingest/grant) at the boundary. The raw column text goes from the driver into a local variable
 // here and straight into phi.New; no function in this package returns it.
 //
 // Errors never carry column values. database/sql's own scan errors can quote the
@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 
+	"goop/ingest/grant"
 	"goop/trusted/phi"
 	"goop/trusted/sinklib"
 )
@@ -80,14 +81,22 @@ func Int(dst *int64) Col {
 	return Col{dest: func() any { return &tmp }, commit: func() { *dst = tmp }, reset: func() { tmp = 0 }}
 }
 
-// PHIString scans a text column into a Sensitive value. The caller supplies the
-// policy, which decides which sinks (clinician UI, database, ...) may later see the
-// real value, and the placeholder every other sink sees. A nil policy is rejected
-// rather than minting a value nobody can ever read. A NULL column is an error.
-func PHIString(dst *phi.Sensitive[string], placeholder string, policy phi.Policy) Col {
-	if dst == nil || policy == nil {
-		return Col{err: errors.New("sqlrow: PHIString needs a destination and a non-nil policy")}
+// PHIString scans a text column into a Sensitive value sealed under a reviewed
+// grant (ingest/grant), which decides which sinks (clinician UI, database, API
+// response) may later see the real value; every other sink sees the placeholder.
+// It takes a Grant, not a phi.Policy: a caller-written policy could widen a value
+// on its way back from the database (audit finding W1). An invalid grant is
+// rejected rather than minting a value nobody can ever read. A NULL column is an
+// error.
+//
+// The database does not store the grant the value was written under, so the
+// reader still chooses which reviewed grant to read it back with. Use the grant
+// the writer used; the widest a mistake can reach is grant.Served.
+func PHIString(dst *phi.Sensitive[string], placeholder string, g grant.Grant) Col {
+	if dst == nil || !g.Valid() {
+		return Col{err: errors.New("sqlrow: PHIString needs a destination and a valid grant")}
 	}
+	policy := g.Policy()
 	var raw string
 	return Col{
 		dest: func() any { return &raw },
@@ -99,8 +108,8 @@ func PHIString(dst *phi.Sensitive[string], placeholder string, policy phi.Policy
 	}
 }
 
-// Rows is the result of Query. It does not expose *sql.Rows.
-type Rows struct{ r *sql.Rows }
+// Rows is the result of Query. It does not expose the underlying rows.
+type Rows struct{ r *sinklib.Rows }
 
 // Query runs a read through the database sink. Arguments follow the write side's
 // rules: PHI arguments must be admitted for phi.SinkDatabase.

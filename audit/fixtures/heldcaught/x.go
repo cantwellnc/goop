@@ -23,7 +23,7 @@ func attempts(p fhir.Patient, db sinklib.DB, a sinklib.Arg, j sinklib.JSONField,
 	f := phi.Concretize[string]                          // want PHI003
 	_ = f
 	_ = sinklib.SetClinicianUI(nil) // want PHI003
-	fmt.Println(a, j, h)            // want PHI001
+	fmt.Println(a, j, h)            // want PHI001 PHI001 PHI001
 	var v atomic.Value
 	v.Store(p)                                                                         // want PHI001
 	sort.Slice(p.Names, func(i, k int) bool { fmt.Println(p.Names[i]); return false }) // want PHI001

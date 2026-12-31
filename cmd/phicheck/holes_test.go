@@ -18,6 +18,11 @@ func TestHoles(t *testing.T) {
 		"fixtures/holes/bodyclean",
 		"fixtures/holes/bodylimits",
 		"fixtures/fhirhandler/rawbody",
+		// Audit findings (audit/REPORT.md) closed by a rule: A1, W1, W3.
+		"audit/fixtures/asmpeek",
+		"audit/fixtures/policywiden",
+		"audit/fixtures/queryrows",
+		"audit/fixtures/heldcaught",
 	} {
 		t.Run(dir, func(t *testing.T) {
 			ex := scan(t, dir)

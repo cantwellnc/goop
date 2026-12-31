@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# S1: copies the module to a temp dir, adds a library package under cmd/ that re-exports
-# SetClinicianUI, and an app package that calls the shim. Prints phicheck's exit codes.
+# S1 (fixed): copies the module to a temp dir, adds a library package under cmd/ that
+# re-exports SetClinicianUI, and an app package that calls the shim. Prints phicheck's
+# exit codes. Before the fix the shim-only run exited 0, because any package under cmd/
+# could call the setter; now only package main may, so both runs exit 1.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
@@ -38,6 +40,6 @@ GO
 cd "$tmp"
 go build -o "$tmp/phicheck" ./cmd/phicheck
 set +e
-./phicheck ./app; echo "phicheck ./app (direct + shim) exit $?"
+./phicheck ./app ./cmd/shim; echo "phicheck ./app ./cmd/shim (direct + shim) exit $?"
 rm app/direct.go
-./phicheck ./app; echo "phicheck ./app (shim only) exit $?"
+./phicheck ./app ./cmd/shim; echo "phicheck ./app ./cmd/shim (shim only) exit $?"

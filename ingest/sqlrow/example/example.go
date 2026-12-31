@@ -1,6 +1,6 @@
 // Package example is a repository written the way an application team would write
-// it against the database sink. It lives under ingest/ because it chooses policies
-// (phi.AllowOnly), which only ingestion code may do. Code outside ingest/ uses the
+// it against the database sink. It lives under ingest/ because it mints Sensitive
+// values (phi.New), which only ingestion code may do. Code outside ingest/ uses the
 // Repository and never sees a raw value.
 package example
 
@@ -8,6 +8,7 @@ import (
 	"context"
 	"database/sql"
 
+	"goop/ingest/grant"
 	"goop/ingest/sqlrow"
 	"goop/trusted/phi"
 	"goop/trusted/sinklib"
@@ -22,17 +23,17 @@ type Patient struct {
 	Phone phi.Sensitive[string]
 }
 
-// The boundary decision: who may see each field. The database sink is listed
-// because the repository itself writes these values back.
-func contactPolicy() phi.Policy { return phi.AllowOnly(phi.SinkClinicianUI, phi.SinkDatabase) }
+// The boundary decision: who may see each field. grant.Stored admits the database
+// sink because the repository itself writes these values back.
+const contact = grant.Stored
 
 // NewPatient is the ingestion point for a patient arriving from outside.
 func NewPatient(id, ward, name, phone string) Patient {
 	return Patient{
 		ID:    id,
 		Ward:  ward,
-		Name:  phi.New(name, "[withheld]", contactPolicy()),
-		Phone: phi.New(phone, "[withheld]", contactPolicy()),
+		Name:  phi.New(name, "[withheld]", contact.Policy()),
+		Phone: phi.New(phone, "[withheld]", contact.Policy()),
 	}
 }
 
@@ -71,8 +72,8 @@ func (r *Repository) Get(ctx context.Context, id string) (Patient, error) {
 	err = rows.Scan(
 		sqlrow.String(&p.ID),
 		sqlrow.String(&p.Ward),
-		sqlrow.PHIString(&p.Name, "[withheld]", contactPolicy()),
-		sqlrow.PHIString(&p.Phone, "[withheld]", contactPolicy()),
+		sqlrow.PHIString(&p.Name, "[withheld]", contact),
+		sqlrow.PHIString(&p.Phone, "[withheld]", contact),
 	)
 	if err != nil {
 		return Patient{}, err
