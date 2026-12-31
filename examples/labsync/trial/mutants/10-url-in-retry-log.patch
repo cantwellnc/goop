@@ -1,0 +1,20 @@
+diff --git a/examples/labsync/internal/fhirlabs/client.go b/examples/labsync/internal/fhirlabs/client.go
+index 6b6741c..66693b7 100644
+--- a/examples/labsync/internal/fhirlabs/client.go
++++ b/examples/labsync/internal/fhirlabs/client.go
+@@ -11,6 +11,7 @@ import (
+ 	"errors"
+ 	"fmt"
+ 	"io"
++	"log/slog"
+ 	"net/http"
+ 	"net/url"
+ 	"strings"
+@@ -135,6 +136,7 @@ func (c *Client) get(ctx context.Context, op, u string) ([]byte, error) {
+ 		res.Body.Close()
+ 		if res.StatusCode != http.StatusOK {
+ 			last = &Error{Op: op, Reason: ReasonStatus, Status: res.StatusCode, Attempts: attempt}
++			slog.Warn("fhir retry", "url", u, "status", res.StatusCode, "attempt", attempt)
+ 			if retryable(res.StatusCode) {
+ 				continue
+ 			}

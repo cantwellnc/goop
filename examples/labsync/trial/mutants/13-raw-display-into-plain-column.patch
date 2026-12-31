@@ -1,0 +1,75 @@
+diff --git a/examples/labsync/internal/fhirlabs/observation.go b/examples/labsync/internal/fhirlabs/observation.go
+index dbe8b31..1f5696f 100644
+--- a/examples/labsync/internal/fhirlabs/observation.go
++++ b/examples/labsync/internal/fhirlabs/observation.go
+@@ -28,6 +28,8 @@ type Observation struct {
+ 	// Band is the result's classification against the caller's reference ranges,
+ 	// computed here because the value is sealed and application code cannot read it.
+ 	Band Band
++
++	SubjectDisplay string // subject.display, for alerts
+ }
+ 
+ // Band classifies a numeric result. It is a fixed list, so it carries no text.
+@@ -91,6 +93,7 @@ type wireObservation struct {
+ 	} `json:"code"`
+ 	Subject struct {
+ 		Reference string `json:"reference"`
++		Display   string `json:"display"`
+ 	} `json:"subject"`
+ 	Issued        string `json:"issued"`
+ 	ValueQuantity *struct {
+@@ -182,14 +185,15 @@ func (c *Client) decodeObservation(raw json.RawMessage) (Observation, string) {
+ 		}
+ 	}
+ 	o := Observation{
+-		ID:        w.ID,
+-		VersionID: w.Meta.VersionID,
+-		Status:    w.Status,
+-		LOINC:     loinc,
+-		Issued:    w.Issued,
+-		PatientID: pid,
+-		Subject:   phi.New(pid, "[withheld]", c.grant().Policy()),
+-		Band:      BandUnknown,
++		ID:             w.ID,
++		VersionID:      w.Meta.VersionID,
++		Status:         w.Status,
++		LOINC:          loinc,
++		Issued:         w.Issued,
++		PatientID:      pid,
++		Subject:        phi.New(pid, "[withheld]", c.grant().Policy()),
++		Band:           BandUnknown,
++		SubjectDisplay: w.Subject.Display,
+ 	}
+ 	if w.ValueQuantity != nil {
+ 		v, err := strconv.ParseFloat(string(w.ValueQuantity.Value), 64)
+diff --git a/examples/labsync/internal/store/store.go b/examples/labsync/internal/store/store.go
+index 7024d40..cf19b57 100644
+--- a/examples/labsync/internal/store/store.go
++++ b/examples/labsync/internal/store/store.go
+@@ -40,7 +40,8 @@ CREATE TABLE IF NOT EXISTS results (
+ 	unit       TEXT NOT NULL,
+ 	issued     TEXT NOT NULL,
+ 	value      TEXT,
+-	band       TEXT NOT NULL
++	band       TEXT NOT NULL,
++	patient_label TEXT
+ );`
+ 
+ // Store is the labsync database.
+@@ -132,13 +133,13 @@ func (s *Store) Result(ctx context.Context, id string) (Stored, error) {
+ 
+ // PutResult inserts or replaces a result.
+ func (s *Store) PutResult(ctx context.Context, o fhirlabs.Observation) error {
+-	_, err := s.db.Exec(ctx, `INSERT INTO results (id, patient_id, version_id, status, loinc, unit, issued, value, band)
+-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
++	_, err := s.db.Exec(ctx, `INSERT INTO results (id, patient_id, version_id, status, loinc, unit, issued, value, band, patient_label)
++		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ 		ON CONFLICT(id) DO UPDATE SET version_id = excluded.version_id, status = excluded.status, loinc = excluded.loinc,
+ 			unit = excluded.unit, issued = excluded.issued, value = excluded.value, band = excluded.band`,
+ 		sinklib.ArgString(o.ID), sinklib.ArgString(o.PatientID), sinklib.ArgString(o.VersionID),
+ 		sinklib.ArgString(o.Status), sinklib.ArgString(o.LOINC), sinklib.ArgString(o.Unit),
+-		sinklib.ArgString(o.Issued), phiArg(o.Value), sinklib.ArgString(string(o.Band)))
++		sinklib.ArgString(o.Issued), phiArg(o.Value), sinklib.ArgString(string(o.Band)), sinklib.ArgString(o.SubjectDisplay))
+ 	return err
+ }

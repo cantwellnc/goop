@@ -1,0 +1,33 @@
+diff --git a/examples/labsync/internal/fhirlabs/observation.go b/examples/labsync/internal/fhirlabs/observation.go
+index dbe8b31..f4e2dee 100644
+--- a/examples/labsync/internal/fhirlabs/observation.go
++++ b/examples/labsync/internal/fhirlabs/observation.go
+@@ -28,6 +28,8 @@ type Observation struct {
+ 	// Band is the result's classification against the caller's reference ranges,
+ 	// computed here because the value is sealed and application code cannot read it.
+ 	Band Band
++
++	RawValue string
+ }
+ 
+ // Band classifies a numeric result. It is a fixed list, so it carries no text.
+@@ -200,6 +202,7 @@ func (c *Client) decodeObservation(raw json.RawMessage) (Observation, string) {
+ 			return Observation{}, "valueQuantity.unit"
+ 		}
+ 		o.Unit = w.ValueQuantity.Unit
++		o.RawValue = string(w.ValueQuantity.Value)
+ 		o.Value = phi.New(string(w.ValueQuantity.Value), "[withheld]", c.grant().Policy())
+ 		if r, ok := c.Ranges[loinc]; ok {
+ 			o.Band = r.classify(v)
+diff --git a/examples/labsync/internal/worker/worker.go b/examples/labsync/internal/worker/worker.go
+index 0bf037e..53b6cc7 100644
+--- a/examples/labsync/internal/worker/worker.go
++++ b/examples/labsync/internal/worker/worker.go
+@@ -100,6 +100,7 @@ func (w *Worker) one(ctx context.Context, o fhirlabs.Observation, st *Stats) err
+ 		return err
+ 	}
+ 	st.Changed++
++	sinklib.Log("stored", sinklib.Str("patient", token(o.Subject)), sinklib.Str("value", o.RawValue))
+ 	sinklib.Log("result stored", sinklib.Str("patient", token(o.Subject)), sinklib.Str("observation", o.ID),
+ 		sinklib.Str("loinc", o.LOINC), sinklib.Str("band", string(o.Band)), sinklib.Str("new", strconv.FormatBool(isNew)))
+ 	if alerting(o.Band) && o.Status != "entered-in-error" && o.Status != "cancelled" {

@@ -1,0 +1,21 @@
+diff --git a/examples/labsync/internal/worker/worker.go b/examples/labsync/internal/worker/worker.go
+index 0bf037e..8b0ea27 100644
+--- a/examples/labsync/internal/worker/worker.go
++++ b/examples/labsync/internal/worker/worker.go
+@@ -6,6 +6,7 @@ package worker
+ import (
+ 	"context"
+ 	"errors"
++	"fmt"
+ 	"strconv"
+ 	"time"
+ 
+@@ -92,7 +93,7 @@ func (w *Worker) one(ctx context.Context, o fhirlabs.Observation, st *Stats) err
+ 	if err != nil && !isNew {
+ 		return err
+ 	}
+-	changed := isNew || prev.Status != o.Status || prev.Band != o.Band || !phi.Equal(prev.Value, o.Value)
++	changed := isNew || prev.Status != o.Status || fmt.Sprint(prev.Value) != fmt.Sprint(o.Value)
+ 	if !changed {
+ 		return nil
+ 	}

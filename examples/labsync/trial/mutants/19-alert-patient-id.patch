@@ -1,0 +1,13 @@
+diff --git a/examples/labsync/internal/worker/worker.go b/examples/labsync/internal/worker/worker.go
+index 0bf037e..73e828c 100644
+--- a/examples/labsync/internal/worker/worker.go
++++ b/examples/labsync/internal/worker/worker.go
+@@ -103,7 +103,7 @@ func (w *Worker) one(ctx context.Context, o fhirlabs.Observation, st *Stats) err
+ 	sinklib.Log("result stored", sinklib.Str("patient", token(o.Subject)), sinklib.Str("observation", o.ID),
+ 		sinklib.Str("loinc", o.LOINC), sinklib.Str("band", string(o.Band)), sinklib.Str("new", strconv.FormatBool(isNew)))
+ 	if alerting(o.Band) && o.Status != "entered-in-error" && o.Status != "cancelled" {
+-		a := notify.Alert{Patient: token(o.Subject), Observation: o.ID, LOINC: o.LOINC, Band: string(o.Band)}
++		a := notify.Alert{Patient: o.PatientID, Observation: o.ID, LOINC: o.LOINC, Band: string(o.Band)}
+ 		if err := w.Notifier.Notify(ctx, a); err != nil {
+ 			return err
+ 		}

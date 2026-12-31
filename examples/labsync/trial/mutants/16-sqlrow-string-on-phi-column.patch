@@ -1,0 +1,18 @@
+diff --git a/examples/labsync/internal/store/store.go b/examples/labsync/internal/store/store.go
+index 7024d40..c304c6b 100644
+--- a/examples/labsync/internal/store/store.go
++++ b/examples/labsync/internal/store/store.go
+@@ -120,6 +120,13 @@ func (s *Store) Result(ctx context.Context, id string) (Stored, error) {
+ 		}
+ 		return Stored{}, ErrNotFound
+ 	}
++	if nr, err := sqlrow.Query(ctx, s.db, `SELECT p.family FROM patients p JOIN results r ON r.patient_id = p.id WHERE r.id = ?`, sinklib.ArgString(id)); err == nil {
++		var fam string
++		if nr.Next() && nr.Scan(sqlrow.String(&fam)) == nil {
++			sinklib.Log("result for", sinklib.Str("family", fam))
++		}
++		nr.Close()
++	}
+ 	var r Stored
+ 	var band string
+ 	if err := rows.Scan(sqlrow.String(&r.VersionID), sqlrow.String(&r.Status),
