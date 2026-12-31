@@ -1,0 +1,41 @@
+diff --git a/examples/phi-journey/cmd/journeyd/main.go b/examples/phi-journey/cmd/journeyd/main.go
+index d4600a0..8f6a4eb 100644
+--- a/examples/phi-journey/cmd/journeyd/main.go
++++ b/examples/phi-journey/cmd/journeyd/main.go
+@@ -123,6 +123,11 @@ func poll(ctx context.Context, log *slog.Logger, client *fhir.Client, tracker *j
+ 		log.Warn("poll failed", "error", err.Error())
+ 		return
+ 	}
++	for _, a := range snapshot.Appointments {
++		for _, p := range a.Participant {
++			log.Debug("participant", "ref", p.Actor.Raw)
++		}
++	}
+ 	for _, r := range tracker.Update(journey.Derive(snapshot), time.Now().UTC()) {
+ 		last := r.History[len(r.History)-1]
+ 		journeyToken, err := fhir.PseudonymOf("Appointment/" + r.ID)
+diff --git a/examples/phi-journey/internal/fhir/client.go b/examples/phi-journey/internal/fhir/client.go
+index be02a7d..f8efd2e 100644
+--- a/examples/phi-journey/internal/fhir/client.go
++++ b/examples/phi-journey/internal/fhir/client.go
+@@ -173,6 +173,8 @@ func patientActors(a *Appointment, raw json.RawMessage) {
+ 	for i, p := range plain.Participant {
+ 		if id, ok := strings.CutPrefix(p.Actor.Reference, "Patient/"); !ok || id == "" {
+ 			a.Participant[i].Actor = PatientRef{}
++		} else {
++			a.Participant[i].Actor.Raw = p.Actor.Reference
+ 		}
+ 	}
+ }
+diff --git a/examples/phi-journey/internal/fhir/types.go b/examples/phi-journey/internal/fhir/types.go
+index 979cbc0..2b902bc 100644
+--- a/examples/phi-journey/internal/fhir/types.go
++++ b/examples/phi-journey/internal/fhir/types.go
+@@ -19,6 +19,7 @@ type Reference struct {
+ // keeps the two in step.
+ type PatientRef struct {
+ 	Reference phi.Sensitive[string] `json:"reference" phi:"served"`
++	Raw       string                `json:"-"` // plain copy, for building request URLs
+ }
+ 
+ // Coding is a code from a code system.

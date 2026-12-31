@@ -1,0 +1,38 @@
+diff --git a/examples/phi-journey/cmd/journeyd/main.go b/examples/phi-journey/cmd/journeyd/main.go
+index d4600a0..dc1d5c2 100644
+--- a/examples/phi-journey/cmd/journeyd/main.go
++++ b/examples/phi-journey/cmd/journeyd/main.go
+@@ -5,6 +5,7 @@ import (
+ 	"context"
+ 	"crypto/rand"
+ 	"errors"
++	"fmt"
+ 	"io"
+ 	"log/slog"
+ 	"net/http"
+@@ -106,6 +107,17 @@ func run(log *slog.Logger) error {
+ 	}
+ }
+ 
++type notifier interface{ Notify(phi.Sensitive[string]) }
++
++type stderrNotifier struct{}
++
++func (stderrNotifier) Notify(p phi.Sensitive[string]) {
++	t, _ := phi.Pseudonym(p)
++	fmt.Fprintln(os.Stderr, "notify", t)
++}
++
++var notify notifier = stderrNotifier{}
++
+ // poll refreshes the tracker. On any failure the previous journeys are kept.
+ func poll(ctx context.Context, log *slog.Logger, client *fhir.Client, tracker *journey.Tracker,
+ 	auditor *audit.Logger) {
+@@ -125,6 +137,7 @@ func poll(ctx context.Context, log *slog.Logger, client *fhir.Client, tracker *j
+ 	}
+ 	for _, r := range tracker.Update(journey.Derive(snapshot), time.Now().UTC()) {
+ 		last := r.History[len(r.History)-1]
++		notify.Notify(r.Patient)
+ 		journeyToken, err := fhir.PseudonymOf("Appointment/" + r.ID)
+ 		if err != nil {
+ 			log.Error("pseudonym unavailable; transition not logged")

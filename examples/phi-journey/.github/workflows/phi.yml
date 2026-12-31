@@ -1,0 +1,30 @@
+# Copy to .github/workflows/phi.yml in a service that requires goop, and give
+# .github/workflows/ a human owner in CODEOWNERS. The gate script itself is not copied:
+# it runs from the goop module at the version go.mod requires, so a change to this
+# repository cannot edit it. See docs/18-adoption.md.
+name: phi
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  phi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the gate reads .phi-baseline at the base revision
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # goop is fetched at the version go.mod requires; no replace directive or checkout.
+      - name: PHI gate (phicheck and phibaseline)
+        env:
+          PHI_CANARY: internal/phicanary # this service's canary, see docs/18-adoption.md
+          BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: bash "$(go list -m -f '{{.Dir}}' github.com/cantwellnc/goop)/ci/phi-gate.sh"

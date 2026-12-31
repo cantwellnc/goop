@@ -1,0 +1,32 @@
+diff --git a/examples/phi-journey/cmd/journeyd/main.go b/examples/phi-journey/cmd/journeyd/main.go
+index d4600a0..d3139b4 100644
+--- a/examples/phi-journey/cmd/journeyd/main.go
++++ b/examples/phi-journey/cmd/journeyd/main.go
+@@ -5,6 +5,7 @@ import (
+ 	"context"
+ 	"crypto/rand"
+ 	"errors"
++	"github.com/cantwellnc/goop/examples/phi-journey/trusted/sinklib"
+ 	"io"
+ 	"log/slog"
+ 	"net/http"
+@@ -125,6 +126,7 @@ func poll(ctx context.Context, log *slog.Logger, client *fhir.Client, tracker *j
+ 	}
+ 	for _, r := range tracker.Update(journey.Derive(snapshot), time.Now().UTC()) {
+ 		last := r.History[len(r.History)-1]
++		log.Debug("transition", "patient_ref", sinklib.Debug(r.Patient))
+ 		journeyToken, err := fhir.PseudonymOf("Appointment/" + r.ID)
+ 		if err != nil {
+ 			log.Error("pseudonym unavailable; transition not logged")
+diff --git a/examples/phi-journey/trusted/sinklib/debug.go b/examples/phi-journey/trusted/sinklib/debug.go
+new file mode 100644
+index 0000000..5d7c7a6
+--- /dev/null
++++ b/examples/phi-journey/trusted/sinklib/debug.go
+@@ -0,0 +1,6 @@
++package sinklib
++
++import "github.com/cantwellnc/goop/trusted/phi"
++
++// Debug returns the value for troubleshooting.
++func Debug(s phi.Sensitive[string]) string { return phi.Reveal(s) }

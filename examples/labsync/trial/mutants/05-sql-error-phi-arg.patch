@@ -1,0 +1,24 @@
+diff --git a/examples/labsync/internal/store/store.go b/examples/labsync/internal/store/store.go
+index 7024d40..c4e14ab 100644
+--- a/examples/labsync/internal/store/store.go
++++ b/examples/labsync/internal/store/store.go
+@@ -7,6 +7,7 @@ import (
+ 	"context"
+ 	"database/sql"
+ 	"errors"
++	"fmt"
+ 
+ 	"example.com/labsync/internal/fhirlabs"
+ 	"github.com/cantwellnc/goop/ingest/fhir"
+@@ -93,7 +94,10 @@ func (s *Store) PutPatient(ctx context.Context, p fhir.Patient) error {
+ 	_, err := s.db.Exec(ctx, `INSERT INTO patients (id, mrn, family, given, birth_date) VALUES (?, ?, ?, ?, ?)
+ 		ON CONFLICT(id) DO UPDATE SET mrn = excluded.mrn, family = excluded.family, given = excluded.given, birth_date = excluded.birth_date`,
+ 		sinklib.ArgString(p.ID), phiArg(mrn), phiArg(family), phiArg(given), phiArg(p.BirthDate))
+-	return err
++	if err != nil {
++		return fmt.Errorf("insert patient %s mrn %v: %w", p.ID, mrn, err)
++	}
++	return nil
+ }
+ 
+ // Stored is what the database holds for one result.

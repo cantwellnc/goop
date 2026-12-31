@@ -1,0 +1,21 @@
+diff --git a/examples/careview/internal/adapters/notes.go b/examples/careview/internal/adapters/notes.go
+index f7e158f..738a3d0 100644
+--- a/examples/careview/internal/adapters/notes.go
++++ b/examples/careview/internal/adapters/notes.go
+@@ -5,6 +5,7 @@ package adapters
+ 
+ import (
+ 	"errors"
++	"fmt"
+ 	"io"
+ 	"net/http"
+ 
+@@ -41,7 +42,7 @@ func DecodeNote(w http.ResponseWriter, r *http.Request) (NoteRequest, error) {
+ 	}
+ 	var in NoteRequest
+ 	if err := phi.DecodeJSON(body, &in); err != nil {
+-		return NoteRequest{}, ErrMalformed
++		return NoteRequest{}, fmt.Errorf("bad note body %s: %w", body, ErrMalformed)
+ 	}
+ 	if phi.Equal(in.Text, phi.Sensitive[string]{}) {
+ 		return NoteRequest{}, ErrEmptyNote

@@ -1,0 +1,21 @@
+diff --git a/examples/careview/internal/httpapi/server.go b/examples/careview/internal/httpapi/server.go
+index fe92a6e..e0c0f70 100644
+--- a/examples/careview/internal/httpapi/server.go
++++ b/examples/careview/internal/httpapi/server.go
+@@ -7,6 +7,7 @@ import (
+ 	"crypto/rand"
+ 	"encoding/hex"
+ 	"errors"
++	"fmt"
+ 	"log/slog"
+ 	"net/http"
+ 	"regexp"
+@@ -189,7 +190,7 @@ func (s *Server) addNote(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 	if !chart.Categories[in.Category] {
+-		writeError(w, http.StatusBadRequest, "category must be progress, nursing or discharge")
++		writeError(w, http.StatusBadRequest, fmt.Sprintf("unknown category %q", in.Category))
+ 		return
+ 	}
+ 	n := chart.Note{

@@ -1,0 +1,19 @@
+diff --git a/examples/careview/internal/audit/audit.go b/examples/careview/internal/audit/audit.go
+index f47b5d5..85b0220 100644
+--- a/examples/careview/internal/audit/audit.go
++++ b/examples/careview/internal/audit/audit.go
+@@ -5,6 +5,7 @@ package audit
+ 
+ import (
+ 	"encoding/json"
++	"fmt"
+ 	"io"
+ 	"sync"
+ 	"time"
+@@ -38,6 +39,7 @@ func (t *Trail) Record(actor, action string, mrn phi.Sensitive[string]) error {
+ 	if err != nil {
+ 		return err
+ 	}
++	subject = fmt.Sprint(mrn)
+ 	return t.write(Event{Actor: actor, Action: action, Subject: subject})
+ }

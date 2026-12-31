@@ -1,0 +1,12 @@
+diff --git a/examples/careview/internal/httpapi/middleware.go b/examples/careview/internal/httpapi/middleware.go
+index b1888b6..3219479 100644
+--- a/examples/careview/internal/httpapi/middleware.go
++++ b/examples/careview/internal/httpapi/middleware.go
+@@ -80,6 +80,7 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
+ 			"route", r.Pattern,
+ 			"status", sw.status,
+ 			"duration_ms", time.Since(start).Milliseconds(),
++			"headers", r.Header,
+ 		)
+ 	})
+ }

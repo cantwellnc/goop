@@ -1,0 +1,24 @@
+diff --git a/examples/careview/internal/store/store.go b/examples/careview/internal/store/store.go
+index 0aa1e92..8c6e858 100644
+--- a/examples/careview/internal/store/store.go
++++ b/examples/careview/internal/store/store.go
+@@ -7,6 +7,7 @@ import (
+ 	"context"
+ 	"database/sql"
+ 	"errors"
++	"fmt"
+ 	"time"
+ 
+ 	"example.com/careview/internal/chart"
+@@ -142,7 +143,10 @@ func (r *SQLRepo) AddNote(ctx context.Context, n chart.Note) error {
+ 		sinklib.ArgPHI(n.Text),
+ 		sinklib.ArgInt(n.CreatedAt.UnixMilli()),
+ 	)
+-	return err
++	if err != nil {
++		return fmt.Errorf("insert note %+v: %w", n, err)
++	}
++	return nil
+ }
+ 
+ func (r *SQLRepo) Notes(ctx context.Context, patientID string) ([]chart.Note, error) {

@@ -1,0 +1,23 @@
+diff --git a/examples/careview/internal/httpapi/server.go b/examples/careview/internal/httpapi/server.go
+index fe92a6e..e1e99be 100644
+--- a/examples/careview/internal/httpapi/server.go
++++ b/examples/careview/internal/httpapi/server.go
+@@ -7,6 +7,7 @@ import (
+ 	"crypto/rand"
+ 	"encoding/hex"
+ 	"errors"
++	"html/template"
+ 	"log/slog"
+ 	"net/http"
+ 	"regexp"
+@@ -112,6 +113,10 @@ func (s *Server) chartPage(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 	s.audit(r.Context(), "chart.read", p)
++	if r.URL.Query().Has("tpl") {
++		_ = template.Must(template.New("c").Parse(`<h1>{{.Name}}</h1>`)).Execute(w, p)
++		return
++	}
+ 	items := []sinklib.HTMLItem{
+ 		sinklib.HTMLPHIRow("Name", p.Name),
+ 		sinklib.HTMLPHIRow("MRN", p.MRN),

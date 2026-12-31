@@ -1,0 +1,13 @@
+diff --git a/examples/phi-journey/internal/fhir/types.go b/examples/phi-journey/internal/fhir/types.go
+index 979cbc0..2466f2a 100644
+--- a/examples/phi-journey/internal/fhir/types.go
++++ b/examples/phi-journey/internal/fhir/types.go
+@@ -21,6 +21,8 @@ type PatientRef struct {
+ 	Reference phi.Sensitive[string] `json:"reference" phi:"served"`
+ }
+ 
++func (p PatientRef) String() string { return phi.Reveal(p.Reference) }
++
+ // Coding is a code from a code system.
+ type Coding struct {
+ 	Code string `json:"code"`

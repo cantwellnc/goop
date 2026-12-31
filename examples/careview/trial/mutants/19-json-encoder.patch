@@ -1,0 +1,23 @@
+diff --git a/examples/careview/internal/httpapi/server.go b/examples/careview/internal/httpapi/server.go
+index fe92a6e..55ede55 100644
+--- a/examples/careview/internal/httpapi/server.go
++++ b/examples/careview/internal/httpapi/server.go
+@@ -6,6 +6,7 @@ import (
+ 	"context"
+ 	"crypto/rand"
+ 	"encoding/hex"
++	"encoding/json"
+ 	"errors"
+ 	"log/slog"
+ 	"net/http"
+@@ -220,6 +221,10 @@ func (s *Server) listNotes(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 	s.audit(r.Context(), "note.read", p)
++	if r.URL.Query().Has("raw") {
++		_ = json.NewEncoder(w).Encode(notes)
++		return
++	}
+ 	vals := make([]sinklib.JSONValue, 0, len(notes))
+ 	for _, n := range notes {
+ 		vals = append(vals, sinklib.ValObj(

@@ -1,0 +1,11 @@
+# For this service's own repository (GitHub reads CODEOWNERS at the repository
+# root). Inside the goop repository these paths sit under /examples/phi-journey/.
+# Turn on "require review from code owners", or these lines do nothing.
+/internal/fhir/        @cantwellnc   # ingestion code (phicheck.json): mints Sensitive values
+/phicheck.json         @cantwellnc   # widening it makes more code ingestion code
+/cmd/                  @cantwellnc   # start-up code: SetPseudonymKey, sink destinations
+/.phi-baseline         @cantwellnc
+/internal/phicanary/   @cantwellnc
+/.github/workflows/    @cantwellnc
+/go.mod                @cantwellnc   # which goop, and from where
+/go.sum                @cantwellnc

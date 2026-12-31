@@ -1,0 +1,27 @@
+diff --git a/examples/phi-journey/cmd/journeyd/main.go b/examples/phi-journey/cmd/journeyd/main.go
+index d4600a0..764cf9c 100644
+--- a/examples/phi-journey/cmd/journeyd/main.go
++++ b/examples/phi-journey/cmd/journeyd/main.go
+@@ -106,6 +106,13 @@ func run(log *slog.Logger) error {
+ 	}
+ }
+ 
++type staleErr struct{ p phi.Sensitive[string] }
++
++func (e staleErr) Error() string {
++	t, _ := phi.Pseudonym(e.p)
++	return "stale journey for " + t
++}
++
+ // poll refreshes the tracker. On any failure the previous journeys are kept.
+ func poll(ctx context.Context, log *slog.Logger, client *fhir.Client, tracker *journey.Tracker,
+ 	auditor *audit.Logger) {
+@@ -125,6 +132,8 @@ func poll(ctx context.Context, log *slog.Logger, client *fhir.Client, tracker *j
+ 	}
+ 	for _, r := range tracker.Update(journey.Derive(snapshot), time.Now().UTC()) {
+ 		last := r.History[len(r.History)-1]
++		var err error = staleErr{r.Patient}
++		log.Debug("x", "err", err.Error())
+ 		journeyToken, err := fhir.PseudonymOf("Appointment/" + r.ID)
+ 		if err != nil {
+ 			log.Error("pseudonym unavailable; transition not logged")

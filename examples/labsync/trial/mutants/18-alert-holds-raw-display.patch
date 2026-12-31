@@ -1,0 +1,78 @@
+diff --git a/examples/labsync/internal/fhirlabs/observation.go b/examples/labsync/internal/fhirlabs/observation.go
+index dbe8b31..1f5696f 100644
+--- a/examples/labsync/internal/fhirlabs/observation.go
++++ b/examples/labsync/internal/fhirlabs/observation.go
+@@ -28,6 +28,8 @@ type Observation struct {
+ 	// Band is the result's classification against the caller's reference ranges,
+ 	// computed here because the value is sealed and application code cannot read it.
+ 	Band Band
++
++	SubjectDisplay string // subject.display, for alerts
+ }
+ 
+ // Band classifies a numeric result. It is a fixed list, so it carries no text.
+@@ -91,6 +93,7 @@ type wireObservation struct {
+ 	} `json:"code"`
+ 	Subject struct {
+ 		Reference string `json:"reference"`
++		Display   string `json:"display"`
+ 	} `json:"subject"`
+ 	Issued        string `json:"issued"`
+ 	ValueQuantity *struct {
+@@ -182,14 +185,15 @@ func (c *Client) decodeObservation(raw json.RawMessage) (Observation, string) {
+ 		}
+ 	}
+ 	o := Observation{
+-		ID:        w.ID,
+-		VersionID: w.Meta.VersionID,
+-		Status:    w.Status,
+-		LOINC:     loinc,
+-		Issued:    w.Issued,
+-		PatientID: pid,
+-		Subject:   phi.New(pid, "[withheld]", c.grant().Policy()),
+-		Band:      BandUnknown,
++		ID:             w.ID,
++		VersionID:      w.Meta.VersionID,
++		Status:         w.Status,
++		LOINC:          loinc,
++		Issued:         w.Issued,
++		PatientID:      pid,
++		Subject:        phi.New(pid, "[withheld]", c.grant().Policy()),
++		Band:           BandUnknown,
++		SubjectDisplay: w.Subject.Display,
+ 	}
+ 	if w.ValueQuantity != nil {
+ 		v, err := strconv.ParseFloat(string(w.ValueQuantity.Value), 64)
+diff --git a/examples/labsync/internal/notify/notify.go b/examples/labsync/internal/notify/notify.go
+index 5c144fb..7d2f6ee 100644
+--- a/examples/labsync/internal/notify/notify.go
++++ b/examples/labsync/internal/notify/notify.go
+@@ -23,6 +23,7 @@ type Alert struct {
+ 	Observation string // FHIR Observation id
+ 	LOINC       string
+ 	Band        string // fhirlabs.Band
++	Name        string
+ }
+ 
+ // Notifier delivers alerts. Implementations may forward an Alert anywhere: it
+@@ -34,7 +35,7 @@ type Notifier interface {
+ // Text is the message body a transport sends.
+ func (a Alert) Text() string {
+ 	return "labsync: " + a.Band + " result " + a.LOINC + " for patient " + a.Patient +
+-		" (observation " + a.Observation + "); open the chart for details"
++		" " + a.Name + " (observation " + a.Observation + "); open the chart for details"
+ }
+ 
+ // LogNotifier writes alerts to the log. It stands in for a pager or SMS gateway.
+diff --git a/examples/labsync/internal/worker/worker.go b/examples/labsync/internal/worker/worker.go
+index 0bf037e..53c70be 100644
+--- a/examples/labsync/internal/worker/worker.go
++++ b/examples/labsync/internal/worker/worker.go
+@@ -104,6 +104,7 @@ func (w *Worker) one(ctx context.Context, o fhirlabs.Observation, st *Stats) err
+ 		sinklib.Str("loinc", o.LOINC), sinklib.Str("band", string(o.Band)), sinklib.Str("new", strconv.FormatBool(isNew)))
+ 	if alerting(o.Band) && o.Status != "entered-in-error" && o.Status != "cancelled" {
+ 		a := notify.Alert{Patient: token(o.Subject), Observation: o.ID, LOINC: o.LOINC, Band: string(o.Band)}
++		a.Name = o.SubjectDisplay
+ 		if err := w.Notifier.Notify(ctx, a); err != nil {
+ 			return err
+ 		}

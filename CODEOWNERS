@@ -1,0 +1,18 @@
+# Trusted base: the agent must never be able to change these.
+/trusted/   @cantwellnc
+/ingest/    @cantwellnc
+/cmd/phicheck/ @cantwellnc
+/checker/   @cantwellnc
+/CODEOWNERS @cantwellnc
+# The adoption gate, and the module files that decide which checker code runs.
+/cmd/phibaseline/ @cantwellnc
+/fixtures/canary/ @cantwellnc
+/.phi-baseline    @cantwellnc
+/go.mod           @cantwellnc
+/go.sum           @cantwellnc
+# Start-up code chooses where trusted sinks write (sinklib.SetClinicianUI); see checker/checker.go.
+/cmd/       @cantwellnc
+/services/  @cantwellnc
+# The CI gate: goop's workflow, and the script services run from the goop module.
+/.github/   @cantwellnc
+/ci/        @cantwellnc

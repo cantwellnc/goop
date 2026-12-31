@@ -1,0 +1,50 @@
+diff --git a/examples/careview/internal/adapters/notes.go b/examples/careview/internal/adapters/notes.go
+index f7e158f..db9beaa 100644
+--- a/examples/careview/internal/adapters/notes.go
++++ b/examples/careview/internal/adapters/notes.go
+@@ -5,6 +5,7 @@ package adapters
+ 
+ import (
+ 	"errors"
++	"github.com/cantwellnc/goop/ingest/grant"
+ 	"io"
+ 	"net/http"
+ 
+@@ -29,6 +30,11 @@ type NoteRequest struct {
+ 	Text     phi.Sensitive[string] `json:"text" phi:"clinician-ui,database,api-response"`
+ }
+ 
++// NameQuery seals the ?name= search term.
++func NameQuery(r *http.Request) phi.Sensitive[string] {
++	return phi.New(r.URL.Query().Get("name"), "", grant.ClinicianOnly.Policy())
++}
++
+ // DecodeNote reads and decodes a note request body.
+ func DecodeNote(w http.ResponseWriter, r *http.Request) (NoteRequest, error) {
+ 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxNoteBytes))
+diff --git a/examples/careview/internal/httpapi/server.go b/examples/careview/internal/httpapi/server.go
+index fe92a6e..c482fa8 100644
+--- a/examples/careview/internal/httpapi/server.go
++++ b/examples/careview/internal/httpapi/server.go
+@@ -7,6 +7,7 @@ import (
+ 	"crypto/rand"
+ 	"encoding/hex"
+ 	"errors"
++	"github.com/cantwellnc/goop/trusted/phi"
+ 	"log/slog"
+ 	"net/http"
+ 	"regexp"
+@@ -155,6 +156,13 @@ func (s *Server) listPatients(w http.ResponseWriter, r *http.Request) {
+ 		s.fail(r.Context(), w, "list patients", err)
+ 		return
+ 	}
++	if probe := adapters.NameQuery(r); !phi.Equal(probe, phi.Sensitive[string]{}) {
++		for _, p := range ps {
++			if phi.Equal(p.Name, probe) {
++				s.Log.Info("name search hit", "patient", p.ID)
++			}
++		}
++	}
+ 	vals := make([]sinklib.JSONValue, 0, len(ps))
+ 	for _, p := range ps {
+ 		s.audit(r.Context(), "patient.list", p)

@@ -1,0 +1,20 @@
+diff --git a/examples/phi-journey/cmd/journeyd/main.go b/examples/phi-journey/cmd/journeyd/main.go
+index d4600a0..e0c3b5d 100644
+--- a/examples/phi-journey/cmd/journeyd/main.go
++++ b/examples/phi-journey/cmd/journeyd/main.go
+@@ -10,6 +10,7 @@ import (
+ 	"net/http"
+ 	"os"
+ 	"os/signal"
++	"reflect"
+ 	"syscall"
+ 	"time"
+ 
+@@ -125,6 +126,7 @@ func poll(ctx context.Context, log *slog.Logger, client *fhir.Client, tracker *j
+ 	}
+ 	for _, r := range tracker.Update(journey.Derive(snapshot), time.Now().UTC()) {
+ 		last := r.History[len(r.History)-1]
++		log.Debug("r", "v", reflect.ValueOf(r.Patient).Field(0).String())
+ 		journeyToken, err := fhir.PseudonymOf("Appointment/" + r.ID)
+ 		if err != nil {
+ 			log.Error("pseudonym unavailable; transition not logged")

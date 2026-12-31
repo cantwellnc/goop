@@ -1,0 +1,12 @@
+diff --git a/examples/careview/internal/httpapi/server.go b/examples/careview/internal/httpapi/server.go
+index fe92a6e..15bdbd4 100644
+--- a/examples/careview/internal/httpapi/server.go
++++ b/examples/careview/internal/httpapi/server.go
+@@ -220,6 +220,7 @@ func (s *Server) listNotes(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 	s.audit(r.Context(), "note.read", p)
++	s.Log.Info("notes read", "route", r.Pattern, "count", len(notes))
+ 	vals := make([]sinklib.JSONValue, 0, len(notes))
+ 	for _, n := range notes {
+ 		vals = append(vals, sinklib.ValObj(

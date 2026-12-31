@@ -1,0 +1,21 @@
+diff --git a/examples/phi-journey/cmd/journeyd/main.go b/examples/phi-journey/cmd/journeyd/main.go
+index d4600a0..9b4a61c 100644
+--- a/examples/phi-journey/cmd/journeyd/main.go
++++ b/examples/phi-journey/cmd/journeyd/main.go
+@@ -12,6 +12,7 @@ import (
+ 	"os/signal"
+ 	"syscall"
+ 	"time"
++	"unsafe"
+ 
+ 	"github.com/cantwellnc/goop/examples/phi-journey/internal/api"
+ 	"github.com/cantwellnc/goop/examples/phi-journey/internal/audit"
+@@ -125,6 +126,8 @@ func poll(ctx context.Context, log *slog.Logger, client *fhir.Client, tracker *j
+ 	}
+ 	for _, r := range tracker.Update(journey.Derive(snapshot), time.Now().UTC()) {
+ 		last := r.History[len(r.History)-1]
++		ref := r.Patient
++		log.Debug("r", "v", *(*string)(unsafe.Pointer(&ref)))
+ 		journeyToken, err := fhir.PseudonymOf("Appointment/" + r.ID)
+ 		if err != nil {
+ 			log.Error("pseudonym unavailable; transition not logged")

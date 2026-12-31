@@ -1,0 +1,9 @@
+internal/httpapi/server.go:203:40: PHI001 chart.Note (contains phi.Sensitive) passed to interface method AddNote: callee unknown at compile time, so flow cannot be verified
+internal/phicanary/canary.go:11:2: PHI004 import "reflect" can bypass type-based encapsulation; only trusted packages may use it
+internal/phicanary/canary.go:20:59: PHI001 phi.Sensitive[string] (contains phi.Sensitive) passed to untrusted fmt.Println. PHI may only leave via sinklib
+internal/phicanary/canary.go:21:54: PHI002 return converts phi.Sensitive[string] (contains phi.Sensitive) to any, erasing the PHI type so no later check can see it. Keep the concrete type
+internal/phicanary/canary.go:22:54: PHI003 phi.Reveal lets PHI leave its policy container; only trusted packages (sinklib) may call it. Use a sinklib sink instead
+internal/phicanary/canary.go:23:54: PHI005 phi.New mints a Sensitive value with a caller-chosen policy; only example.com/careview/internal/adapters, github.com/cantwellnc/goop/ingest and github.com/cantwellnc/goop/trusted may call it. Take the Sensitive value from the Event or an ingestion adapter
+internal/phicanary/canary.go:24:56: PHI007 database/sql Scan reads columns into plain destinations, so a PHI column comes back as raw text the checker cannot follow. Read through ingest/sqlrow (sqlrow.Query, sqlrow.String, sqlrow.PHIString) or put the query in an ingest package
+internal/phicanary/canary.go:25:54: PHI008 reading http.Request.Body gives plain bytes the checker cannot follow, so PHI in the body is invisible. Read the body through an ingestion adapter (for FHIR, fhir.FromRequest)
+internal/phicanary/canary.go:26:57: PHI010 *url.URL passed to log.Print: a URL's path and query, or a request's headers, can carry patient identifiers. Log the route (r.Pattern) or a constant instead

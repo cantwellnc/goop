@@ -1,0 +1,22 @@
+diff --git a/examples/phi-journey/internal/fhir/client.go b/examples/phi-journey/internal/fhir/client.go
+index be02a7d..bb1f16f 100644
+--- a/examples/phi-journey/internal/fhir/client.go
++++ b/examples/phi-journey/internal/fhir/client.go
+@@ -12,8 +12,6 @@ import (
+ 	"net/url"
+ 	"strings"
+ 	"time"
+-
+-	"github.com/cantwellnc/goop/trusted/phi"
+ )
+ 
+ const (
+@@ -136,7 +134,7 @@ func search[T any](ctx context.Context, c *Client, resourceType, elements string
+ 				continue
+ 			}
+ 			var r T
+-			if err := phi.DecodeJSON(e.Resource, &r); err != nil {
++			if err := json.Unmarshal(e.Resource, &r); err != nil {
+ 				return nil, &SearchError{Resource: resourceType, Problem: "malformed resource"}
+ 			}
+ 			if fix != nil {

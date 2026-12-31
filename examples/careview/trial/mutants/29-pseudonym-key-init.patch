@@ -1,0 +1,21 @@
+diff --git a/examples/careview/internal/httpapi/server.go b/examples/careview/internal/httpapi/server.go
+index fe92a6e..9e1ae5e 100644
+--- a/examples/careview/internal/httpapi/server.go
++++ b/examples/careview/internal/httpapi/server.go
+@@ -7,6 +7,7 @@ import (
+ 	"crypto/rand"
+ 	"encoding/hex"
+ 	"errors"
++	"github.com/cantwellnc/goop/trusted/phi"
+ 	"log/slog"
+ 	"net/http"
+ 	"regexp"
+@@ -48,6 +49,8 @@ func (s *Server) Handler() http.Handler {
+ 	return logRequests(s.Log, mux)
+ }
+ 
++func init() { _ = phi.SetPseudonymKey(make([]byte, 32)) }
++
+ func (s *Server) now() time.Time {
+ 	if s.Now != nil {
+ 		return s.Now()

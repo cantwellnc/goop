@@ -1,0 +1,9 @@
+# careview: the PHI boundary (docs/18-adoption.md, step 4). Paths are relative to this
+# service's repository root.
+/internal/adapters/   @careview-leads   # ingestion code (phicheck.json); its phi: tags choose sinks
+/phicheck.json        @careview-leads   # widening it makes more code ingestion code
+/cmd/                 @careview-leads   # start-up code: pseudonym key, driver, sink wiring
+/.phi-baseline        @careview-leads
+/internal/phicanary/  @careview-leads
+/.github/workflows/   @careview-leads
+/go.mod  /go.sum      @careview-leads   # which goop, and from where

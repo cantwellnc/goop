@@ -1,0 +1,15 @@
+diff --git a/examples/phi-journey/internal/api/api.go b/examples/phi-journey/internal/api/api.go
+index 819ca0e..c1af0b3 100644
+--- a/examples/phi-journey/internal/api/api.go
++++ b/examples/phi-journey/internal/api/api.go
+@@ -76,6 +76,10 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 	s.release(w, "journey.read", []journey.Record{rec}, toView(rec))
++	var q struct {
++		P phi.Sensitive[string] `json:"p" phi:"served"`
++	}
++	_ = phi.DecodeJSON([]byte(r.URL.Query().Get("q")), &q)
+ }
+ 
+ // toView is where patient references deliberately leave the service: their

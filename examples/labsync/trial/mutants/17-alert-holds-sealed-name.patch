@@ -1,0 +1,42 @@
+diff --git a/examples/labsync/internal/notify/notify.go b/examples/labsync/internal/notify/notify.go
+index 5c144fb..f200f96 100644
+--- a/examples/labsync/internal/notify/notify.go
++++ b/examples/labsync/internal/notify/notify.go
+@@ -10,6 +10,8 @@ package notify
+ 
+ import (
+ 	"context"
++	"fmt"
++	"github.com/cantwellnc/goop/trusted/phi"
+ 	"sync"
+ 
+ 	"github.com/cantwellnc/goop/trusted/sinklib"
+@@ -23,6 +25,7 @@ type Alert struct {
+ 	Observation string // FHIR Observation id
+ 	LOINC       string
+ 	Band        string // fhirlabs.Band
++	Subject     phi.Sensitive[string]
+ }
+ 
+ // Notifier delivers alerts. Implementations may forward an Alert anywhere: it
+@@ -34,7 +37,7 @@ type Notifier interface {
+ // Text is the message body a transport sends.
+ func (a Alert) Text() string {
+ 	return "labsync: " + a.Band + " result " + a.LOINC + " for patient " + a.Patient +
+-		" (observation " + a.Observation + "); open the chart for details"
++		" " + fmt.Sprint(a.Subject) + " (observation " + a.Observation + "); open the chart for details"
+ }
+ 
+ // LogNotifier writes alerts to the log. It stands in for a pager or SMS gateway.
+diff --git a/examples/labsync/internal/worker/worker.go b/examples/labsync/internal/worker/worker.go
+index 0bf037e..f39b3ee 100644
+--- a/examples/labsync/internal/worker/worker.go
++++ b/examples/labsync/internal/worker/worker.go
+@@ -104,6 +104,7 @@ func (w *Worker) one(ctx context.Context, o fhirlabs.Observation, st *Stats) err
+ 		sinklib.Str("loinc", o.LOINC), sinklib.Str("band", string(o.Band)), sinklib.Str("new", strconv.FormatBool(isNew)))
+ 	if alerting(o.Band) && o.Status != "entered-in-error" && o.Status != "cancelled" {
+ 		a := notify.Alert{Patient: token(o.Subject), Observation: o.ID, LOINC: o.LOINC, Band: string(o.Band)}
++		a.Subject = o.Subject
+ 		if err := w.Notifier.Notify(ctx, a); err != nil {
+ 			return err
+ 		}
