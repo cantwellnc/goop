@@ -1,0 +1,11 @@
+# labsync: code a human must review (docs/18-adoption.md, step 4). Paths are relative
+# to this service's repository root; inside the goop repository they sit under
+# /examples/labsync/.
+/internal/fhirlabs/     @cantwellnc   # ingestion: mints Sensitive, holds raw PHI as strings (phicheck.json)
+/phicheck.json          @cantwellnc   # widening it makes more code ingestion code
+/cmd/                   @cantwellnc   # start-up: pseudonym key, sink destinations, sql.Open (the driver sees PHI)
+/internal/store/        @cantwellnc   # grant chosen on read-back (sqlrow.PHIString)
+/.phi-baseline          @cantwellnc
+/internal/phicanary/    @cantwellnc
+/.github/workflows/     @cantwellnc
+/go.mod  /go.sum        @cantwellnc   # which goop, and from where
