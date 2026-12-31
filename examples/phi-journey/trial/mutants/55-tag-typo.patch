@@ -1,13 +1,13 @@
 diff --git a/examples/phi-journey/internal/fhir/types.go b/examples/phi-journey/internal/fhir/types.go
-index b42c118..cd0e02a 100644
+index 979cbc0..727a93a 100644
 --- a/examples/phi-journey/internal/fhir/types.go
 +++ b/examples/phi-journey/internal/fhir/types.go
 @@ -18,7 +18,7 @@ type Reference struct {
  // returned by the API to its authenticated callers): TestPatientTagIsServed
  // keeps the two in step.
  type PatientRef struct {
--	Reference phi.Sensitive[string] `json:"reference" phi:"clinician-ui,database,api-response"`
-+	Reference phi.Sensitive[string] `json:"reference" phi:"clinician-ui,database,api_response"`
+-	Reference phi.Sensitive[string] `json:"reference" phi:"served"`
++	Reference phi.Sensitive[string] `json:"reference" phi:"serve"`
  }
  
  // Coding is a code from a code system.

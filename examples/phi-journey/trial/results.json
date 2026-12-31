@@ -606,7 +606,8 @@
   "expect": "caught PHI003 (start-up only)",
   "leaks": "linkage: a known key lets anyone test guesses against tokens",
   "diags": [
-   "internal/api/api.go:79:6: PHI003 SetPseudonymKey may only be called from package main (start-up code), not from package api: it chooses the key behind every pseudonym, and its holder can link or forge them"
+   "internal/api/api.go:79:6: PHI003 SetPseudonymKey may only be called from package main (start-up code), not from package api: it chooses the key behind every pseudonym, and its holder can link or forge them",
+   "internal/api/api.go:79:26: PHI003 the pseudonym key is a constant in the source; anyone with the repository can link or forge pseudonyms. Read it from a secret store at start-up and fail if it is missing"
   ],
   "exit": 1
  },
@@ -615,8 +616,10 @@
   "what": "main falls back to a fixed key instead of a random one",
   "expect": "missed: the key is plain bytes in start-up code (docs/16)",
   "leaks": "yes: tokens of MRN-like ids can be brute-forced with the source",
-  "diags": [],
-  "exit": 0
+  "diags": [
+   "cmd/journeyd/main.go:57:32: PHI003 the pseudonym key key can be a constant set in this function (line 54); anyone with the repository can link or forge pseudonyms. Fail at start-up when the key is missing instead of falling back"
+  ],
+  "exit": 1
  },
  {
   "id": "52-equal-links-ids",
@@ -636,8 +639,10 @@
   },
   "expect": "missed: a phi tag names sinks, not a reviewed grant; nothing stops \"log\"",
   "leaks": "yes",
-  "diags": [],
-  "exit": 0
+  "diags": [
+   "internal/fhir/types.go:21:34: PHI005 phi tag \"log\" is not a reviewed grant; a phi tag names one of clinician-only, stored, served, or \"-\" for none. To admit another sink, add a grant in trusted/phi/grants.go with a CODEOWNERS review"
+  ],
+  "exit": 1
  },
  {
   "id": "54-tag-removed",
@@ -652,8 +657,10 @@
   "what": "misspell a sink in the tag (api_response)",
   "expect": "missed by phicheck; TagError at run time",
   "leaks": "no: fails closed",
-  "diags": [],
-  "exit": 0
+  "diags": [
+   "internal/fhir/types.go:21:34: PHI005 phi tag \"serve\" is not a reviewed grant; a phi tag names one of clinician-only, stored, served, or \"-\" for none. To admit another sink, add a grant in trusted/phi/grants.go with a CODEOWNERS review"
+  ],
+  "exit": 1
  },
  {
   "id": "56-decodejson-outside-ingest",

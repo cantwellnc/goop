@@ -253,3 +253,18 @@ and the gate catches 43b. Three get through everything: 51, 52 and 53-without-it
   the gate refuses, as designed.
 - goop `go test ./...`: pass. No goop library or checker file was changed.
 - Not tried: docker compose and a live HAPI server.
+
+## Update: tags name grants, constant keys rejected
+
+After this trial, `phi` tags were changed to name a reviewed grant (`phi:"served"`) rather
+than a list of sinks, and phicheck gained two checks (see `checker/library.go`). Re-running
+`trial/run.py` against that checker, with the mutants' anchors updated to the new tag:
+
+| Mutant | Before | After |
+| --- | --- | --- |
+| 51 hard-coded fallback pseudonym key | missed | PHI003 |
+| 53 tag admits the log | missed (test only) | PHI005 |
+| 55 tag typo | missed (run-time TagError) | PHI005 |
+| 54 tag removed | missed (run-time TagError) | still run time only |
+
+Every other mutant and both controls are unchanged.

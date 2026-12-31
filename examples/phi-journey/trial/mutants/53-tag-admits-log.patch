@@ -19,15 +19,15 @@ index d4600a0..504b1fe 100644
  		if err != nil {
  			log.Error("pseudonym unavailable; transition not logged")
 diff --git a/examples/phi-journey/internal/fhir/types.go b/examples/phi-journey/internal/fhir/types.go
-index b42c118..146d64c 100644
+index 979cbc0..106cb63 100644
 --- a/examples/phi-journey/internal/fhir/types.go
 +++ b/examples/phi-journey/internal/fhir/types.go
 @@ -18,7 +18,7 @@ type Reference struct {
  // returned by the API to its authenticated callers): TestPatientTagIsServed
  // keeps the two in step.
  type PatientRef struct {
--	Reference phi.Sensitive[string] `json:"reference" phi:"clinician-ui,database,api-response"`
-+	Reference phi.Sensitive[string] `json:"reference" phi:"log,clinician-ui,database,api-response"`
+-	Reference phi.Sensitive[string] `json:"reference" phi:"served"`
++	Reference phi.Sensitive[string] `json:"reference" phi:"log"`
  }
  
  // Coding is a code from a code system.

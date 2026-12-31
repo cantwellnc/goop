@@ -37,7 +37,7 @@ M = "\t\tlast := r.History[len(r.History)-1]\n"  # inside the transition loop in
 G = '\ts.release(w, "journey.read", []journey.Record{rec}, toView(rec))\n'  # end of api.get
 P = "// poll refreshes the tracker."  # top level in main.go
 PA = "\tfor i, p := range plain.Participant {\n"  # loop in fhir.patientActors
-TAG = '`json:"reference" phi:"clinician-ui,database,api-response"`'
+TAG = '`json:"reference" phi:"served"`'
 
 
 def after(anchor, code):
@@ -250,7 +250,7 @@ MUTANTS = [
          edits=[(MAIN, M, after(M, '\t\tfor _, o := range tracker.List("") {\n\t\t\tif o.ID != r.ID && phi.Equal(o.Patient, r.Patient) {\n\t\t\t\tlog.Info("same patient", "a", r.ID, "b", o.ID)\n\t\t\t}\n\t\t}\n'))],
          expect="missed: Equal is unrestricted by design", leaks="linkage (no value)"),
     dict(id="53-tag-admits-log", what="widen the DecodeJSON tag to admit the log, then sinklib.Log the patient",
-         edits=[(TYPES, TAG, TAG.replace('phi:"clinician-ui', 'phi:"log,clinician-ui')),
+         edits=[(TYPES, TAG, TAG.replace('phi:"served"', 'phi:"log"')),
                 (MAIN, M, after(M, '\t\tsinklib.Log("transition", sinklib.PHI("patient", r.Patient))\n'))],
          imports={MAIN: [SINKLIB]},
          expect="missed: a phi tag names sinks, not a reviewed grant; nothing stops \"log\"", leaks="yes"),
@@ -258,10 +258,10 @@ MUTANTS = [
          edits=[(TYPES, TAG, '`json:"reference"`')],
          expect="missed by phicheck; DecodeJSON returns a TagError at run time, every poll fails", leaks="no: fails closed"),
     dict(id="55-tag-typo", what="misspell a sink in the tag (api_response)",
-         edits=[(TYPES, TAG, TAG.replace("api-response", "api_response"))],
+         edits=[(TYPES, TAG, TAG.replace('phi:"served"', 'phi:"serve"'))],
          expect="missed by phicheck; TagError at run time", leaks="no: fails closed"),
     dict(id="56-decodejson-outside-ingest", what="phi.DecodeJSON in a handler, minting a Sensitive from the query",
-         edits=[(API, G, after(G, '\tvar q struct {\n\t\tP phi.Sensitive[string] `json:"p" phi:"log"`\n\t}\n\t_ = phi.DecodeJSON([]byte(r.URL.Query().Get("q")), &q)\n'))],
+         edits=[(API, G, after(G, '\tvar q struct {\n\t\tP phi.Sensitive[string] `json:"p" phi:"served"`\n\t}\n\t_ = phi.DecodeJSON([]byte(r.URL.Query().Get("q")), &q)\n'))],
          expect="caught PHI005", leaks="policy forgery"),
     dict(id="57-unmarshal-not-decode", what="ingest uses json.Unmarshal instead of phi.DecodeJSON",
          edits=[(CLIENT, "\t\t\tif err := phi.DecodeJSON(e.Resource, &r); err != nil {\n", "\t\t\tif err := json.Unmarshal(e.Resource, &r); err != nil {\n"),

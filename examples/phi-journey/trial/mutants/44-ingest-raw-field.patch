@@ -28,13 +28,13 @@ index be02a7d..f8efd2e 100644
  	}
  }
 diff --git a/examples/phi-journey/internal/fhir/types.go b/examples/phi-journey/internal/fhir/types.go
-index b42c118..d466505 100644
+index 979cbc0..2b902bc 100644
 --- a/examples/phi-journey/internal/fhir/types.go
 +++ b/examples/phi-journey/internal/fhir/types.go
 @@ -19,6 +19,7 @@ type Reference struct {
  // keeps the two in step.
  type PatientRef struct {
- 	Reference phi.Sensitive[string] `json:"reference" phi:"clinician-ui,database,api-response"`
+ 	Reference phi.Sensitive[string] `json:"reference" phi:"served"`
 +	Raw       string                `json:"-"` // plain copy, for building request URLs
  }
  
