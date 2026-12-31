@@ -11,7 +11,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
-// trusted lists the packages, relative to the analyzed module, that may receive
+// trusted lists the packages, relative to goop's module path, that may receive
 // PHI and are not checked. Optional rule sets add to it from init().
 var trusted = map[string]bool{"trusted/phi": true, "trusted/sinklib": true}
 
@@ -191,7 +191,7 @@ func (c *checker) restrictedUse(id *ast.Ident, stack []ast.Node) {
 	if sig, _ := fn.Type().(*types.Signature); sig != nil && sig.Recv() != nil {
 		return
 	}
-	if rel, ok := strings.CutPrefix(fn.Pkg().Path(), c.module+"/"); ok {
+	if rel, ok := strings.CutPrefix(fn.Pkg().Path(), Goop+"/"); ok {
 		if why, ok := startupOnly[rel+"."+fn.Name()]; ok {
 			c.startupUse(id, stack, fn, why)
 			return
@@ -213,16 +213,14 @@ func (c *checker) restrictedUse(id *ast.Ident, stack []ast.Node) {
 	if c.isTestFile(node.Pos()) {
 		return // tests may build fixtures; production code may not
 	}
-	for _, p := range c.ingest {
-		if strings.HasPrefix(c.pkg.Path(), p+"/") {
-			return
-		}
+	if c.inIngest(strings.TrimSuffix(c.pkg.Path(), "_test")) {
+		return
 	}
-	c.report(node, "PHI005", "phi.%s mints a Sensitive value with a caller-chosen policy; only %s and %s/trusted may call it. Take the Sensitive value from the Event or an ingestion adapter", fn.Name(), strings.Join(c.ingest, ", "), c.module)
+	c.report(node, "PHI005", "phi.%s mints a Sensitive value with a caller-chosen policy; only %s and %s/trusted may call it. Take the Sensitive value from the Event or an ingestion adapter", fn.Name(), strings.Join(c.ingest, ", "), Goop)
 }
 
 // startupOnly are functions outside phi that only start-up code may call, keyed by
-// module-relative package path and name. They choose where trusted sinks send data.
+// package path relative to goop and name. They choose where trusted sinks send data.
 var startupOnly = map[string]string{
 	"trusted/sinklib.SetClinicianUI":    "it chooses where clinician-visible PHI is written, and the destination receives cleartext",
 	"trusted/sinklib.SetLogDestination": "it chooses where log lines go, and a line can hold PHI that a policy admits to the log sink",

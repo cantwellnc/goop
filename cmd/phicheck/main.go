@@ -303,7 +303,7 @@ func requirePHI(cfg *packages.Config, roots []*packages.Package) error {
 			return err
 		}
 		if len(found) != 1 || len(found[0].Errors) > 0 || len(found[0].GoFiles) == 0 {
-			return fmt.Errorf("no PHI package at %s; copy trusted/phi into module %s or set -phi", path, p.Module.Path)
+			return fmt.Errorf("no PHI package at %s; add `require %s` to module %s (with a replace directive or go.work for local development) or set -phi", path, checker.Goop, p.Module.Path)
 		}
 	}
 	return nil

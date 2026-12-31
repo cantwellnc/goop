@@ -11,11 +11,17 @@
 //	PHI007 database/sql (*Rows).Scan / (*Row).Scan outside ingestion and trusted packages
 //	PHI008 reading the body of an incoming *http.Request outside ingestion and trusted packages
 //
-// The trusted, ingestion and phi packages are found relative to the module being
-// analyzed: <module>/trusted/{phi,sinklib} and below <module>/ingest.
+//	PHI009 an error, log line or print in an ingestion package carries non-constant data
+//	PHI010 a URL, or request URL/query/header/form data, reaches an error, log line or print
+//
+// The phi and trusted packages are goop's, by import path (goop/trusted/{phi,sinklib}),
+// whether goop is the analyzed module or a dependency of it. Ingestion packages are
+// <module>/ingest, or those listed in the module's phicheck.json, and goop/ingest.
 package checker
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -44,10 +50,21 @@ var flags struct{ module, phi, trusted, ingest string }
 
 func init() {
 	Analyzer.Flags.StringVar(&flags.module, "module", "", "module path the defaults below are derived from (default: the analyzed module)")
-	Analyzer.Flags.StringVar(&flags.phi, "phi", "", "import path of the package declaring Sensitive (default <module>/trusted/phi)")
-	Analyzer.Flags.StringVar(&flags.trusted, "trusted", "", "comma-separated import paths of trusted packages, replacing <module>/trusted/phi and <module>/trusted/sinklib (the phi package is always trusted)")
-	Analyzer.Flags.StringVar(&flags.ingest, "ingest", "", "comma-separated import paths; packages below them may mint Sensitive values (default <module>/ingest)")
+	Analyzer.Flags.StringVar(&flags.phi, "phi", "", "import path of the package declaring Sensitive (default "+Goop+"/trusted/phi)")
+	Analyzer.Flags.StringVar(&flags.trusted, "trusted", "", "comma-separated import paths of trusted packages, replacing "+Goop+"/trusted/phi and "+Goop+"/trusted/sinklib (the phi package is always trusted)")
+	Analyzer.Flags.StringVar(&flags.ingest, "ingest", "", "comma-separated import paths; packages at or below them may mint Sensitive values (default <module>/ingest, or the \"ingest\" list in "+ConfigFile+", plus "+Goop+"/ingest)")
 }
+
+// Goop is the module path of this repository. Its trusted packages are trusted by
+// import path in every module that requires it, so a service imports them instead of
+// copying them. cmd/phicheck's tests check that it matches go.mod.
+const Goop = "goop"
+
+// ConfigFile, at the root of the analyzed module, lists that module's own ingestion
+// packages, relative to the module: {"ingest": ["ingest", "internal/adapters"]}.
+// It decides where phi.New may be called and where PHI009 applies, so give it a
+// human owner in CODEOWNERS.
+const ConfigFile = "phicheck.json"
 
 // config holds the package paths the rules depend on.
 type config struct {
@@ -56,14 +73,16 @@ type config struct {
 	ingest      []string
 }
 
-func newConfig(module string) (config, error) {
+// newConfig derives the package paths for a module whose root directory is dir
+// (empty when unknown; then no ConfigFile is read).
+func newConfig(module, dir string) (config, error) {
 	if flags.module != "" {
 		module = flags.module
 	}
 	if module == "" {
 		return config{}, errors.New("cannot determine the module path; run inside a module or set -module")
 	}
-	c := config{module: module, phi: module + "/trusted/phi", trusted: map[string]bool{}, ingest: []string{module + "/ingest"}}
+	c := config{module: module, phi: Goop + "/trusted/phi", trusted: map[string]bool{}}
 	if flags.phi != "" {
 		c.phi = flags.phi
 	}
@@ -72,15 +91,82 @@ func newConfig(module string) (config, error) {
 			c.trusted[p] = true
 		}
 	} else {
+		// Trusted by goop's import path only. A package of the analyzed module is never
+		// trusted by default, so a copy of trusted/ inside a service is checked like any
+		// other code (an agent could otherwise add a Reveal helper to the copy).
 		for rel := range trusted {
-			c.trusted[module+"/"+rel] = true
+			c.trusted[Goop+"/"+rel] = true
 		}
 	}
 	c.trusted[c.phi] = true
 	if flags.ingest != "" {
 		c.ingest = list(flags.ingest)
+		return c, nil
+	}
+	own, err := readConfig(dir)
+	if err != nil {
+		return config{}, err
+	}
+	if own == nil {
+		own = []string{"ingest"}
+	}
+	for _, rel := range own {
+		c.ingest = append(c.ingest, module+"/"+rel)
+	}
+	if module != Goop {
+		c.ingest = append(c.ingest, Goop+"/ingest")
 	}
 	return c, nil
+}
+
+// readConfig returns the module-relative ingest list from dir's ConfigFile, or nil
+// when there is no such file.
+func readConfig(dir string) ([]string, error) {
+	if dir == "" {
+		return nil, nil
+	}
+	name := filepath.Join(dir, ConfigFile)
+	b, err := os.ReadFile(name)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var f struct {
+		Ingest []string `json:"ingest"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&f); err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	if f.Ingest == nil {
+		return nil, fmt.Errorf("%s: no \"ingest\" list", name)
+	}
+	out := []string{}
+	for _, p := range f.Ingest {
+		p = strings.Trim(filepath.ToSlash(strings.TrimSpace(p)), "/")
+		if p == "" || p == "." || strings.Contains(p, "..") || filepath.IsAbs(p) {
+			return nil, fmt.Errorf("%s: ingest entry %q must be a directory relative to the module root", name, p)
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// moduleRoot returns the nearest directory at or above dir holding a go.mod, or "".
+func moduleRoot(dir string) string {
+	for d := dir; ; {
+		if _, err := os.Stat(filepath.Join(d, "go.mod")); err == nil {
+			return d
+		}
+		parent := filepath.Dir(d)
+		if parent == d {
+			return ""
+		}
+		d = parent
+	}
 }
 
 func list(s string) []string {
@@ -95,14 +181,18 @@ func list(s string) []string {
 
 // PHIPackage returns the import path of the phi package for a module.
 func PHIPackage(module string) (string, error) {
-	c, err := newConfig(module)
+	c, err := newConfig(module, "")
 	return c.phi, err
 }
 
-// local reports whether path is a package of the analyzed module that "./..."
-// covers, and so is itself checked. The go tool leaves testdata, "_x" and ".x"
-// directories out of wildcards although they can still be imported.
+// local reports whether path is a package that is itself checked: one of the
+// analyzed module that "./..." covers, or one of goop's ingestion packages, which
+// goop's own CI checks. The go tool leaves testdata, "_x" and ".x" directories out
+// of wildcards although they can still be imported.
 func (c config) local(path string) bool {
+	if path == Goop+"/ingest" || strings.HasPrefix(path, Goop+"/ingest/") {
+		return !hidden(strings.TrimPrefix(path, Goop+"/"))
+	}
 	if path == c.module {
 		return true
 	}
@@ -110,12 +200,17 @@ func (c config) local(path string) bool {
 	if !ok {
 		return false
 	}
+	return !hidden(rel)
+}
+
+// hidden reports whether a relative package path is left out of "./...".
+func hidden(rel string) bool {
 	for _, e := range strings.Split(rel, "/") {
 		if e == "testdata" || strings.HasPrefix(e, "_") || strings.HasPrefix(e, ".") {
-			return false
+			return true
 		}
 	}
-	return true
+	return false
 }
 
 func run(pass *analysis.Pass) (any, error) {
@@ -123,7 +218,11 @@ func run(pass *analysis.Pass) (any, error) {
 	if pass.Module != nil {
 		module = pass.Module.Path
 	}
-	cfg, err := newConfig(module)
+	dir := ""
+	if len(pass.Files) > 0 {
+		dir = moduleRoot(filepath.Dir(pass.Fset.PositionFor(pass.Files[0].Package, false).Filename))
+	}
+	cfg, err := newConfig(module, dir)
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +281,7 @@ func allFiles(files []*ast.File, f func(token.Pos) bool) bool {
 // type-checks each package name found there and checks it as if the directory's
 // import path were path. It fails if any of them cannot be type-checked.
 func CheckDir(fset *token.FileSet, dir, path, module string) ([]analysis.Diagnostic, error) {
-	cfg, err := newConfig(module)
+	cfg, err := newConfig(module, moduleRoot(dir))
 	if err != nil {
 		return nil, err
 	}
