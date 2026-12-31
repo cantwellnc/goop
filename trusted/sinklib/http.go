@@ -13,8 +13,8 @@ import (
 	"goop/trusted/phi"
 )
 
-// Response sinks: PHI leaves in an HTTP response body only through WriteJSON and
-// WriteHTML. The caller describes the body with typed fields (plain values and
+// Response sinks: PHI leaves in an HTTP response body only through WriteJSON,
+// WriteJSONValue and WriteHTML. The caller describes the body with typed fields (plain values and
 // phi.Sensitive values) and never holds the raw PHI. Sensitive fields are
 // concretized against phi.SinkAPIResponse: a policy that does not admit that sink
 // sends the field's default, exactly as for logs.
@@ -69,10 +69,11 @@ const (
 	jArr
 )
 
-// JSONField is one key and typed value of a JSON object. Fields keep their order.
-// There is no way to build one from `any`, a struct or a map.
-type JSONField struct {
-	key  string
+// JSONValue is one JSON value without a key: a string, number, boolean, Sensitive
+// string or integer, object or array. WriteJSONValue sends one as the whole body, and
+// JSONVal puts one under a key. Like JSONField it is built only by the constructors
+// here; there is no way to make one from `any`, a struct or a map.
+type JSONValue struct {
 	kind jsonKind
 	s    string
 	n    int64
@@ -80,7 +81,14 @@ type JSONField struct {
 	ps   phi.Sensitive[string]
 	pn   phi.Sensitive[int64]
 	obj  []JSONField
-	arr  [][]JSONField
+	arr  []JSONValue
+}
+
+// JSONField is one key and typed value of a JSON object. Fields keep their order.
+// There is no way to build one from `any`, a struct or a map.
+type JSONField struct {
+	key string
+	val JSONValue
 }
 
 // Redact under fmt: the field holds plain data and Sensitive values in unexported fields.
@@ -88,30 +96,59 @@ func (JSONField) String() string               { return "[JSONField]" }
 func (JSONField) GoString() string             { return "[JSONField]" }
 func (JSONField) Format(f fmtState, _ rune)    { f.Write([]byte("[JSONField]")) }
 func (JSONField) MarshalJSON() ([]byte, error) { return []byte(`"[JSONField]"`), nil }
+func (JSONValue) String() string               { return "[JSONValue]" }
+func (JSONValue) GoString() string             { return "[JSONValue]" }
+func (JSONValue) Format(f fmtState, _ rune)    { f.Write([]byte("[JSONValue]")) }
+func (JSONValue) MarshalJSON() ([]byte, error) { return []byte(`"[JSONValue]"`), nil }
 
 // fmtState is fmt.State; named so the redaction methods above stay one line.
 type fmtState = fmt.State
 
-func JSONStr(key, v string) JSONField       { return JSONField{key: key, kind: jStr, s: v} }
-func JSONInt(key string, v int64) JSONField { return JSONField{key: key, kind: jInt, n: v} }
-func JSONBool(key string, v bool) JSONField { return JSONField{key: key, kind: jBool, b: v} }
+// Values. ValPHI and ValPHIInt are concretized against phi.SinkAPIResponse, exactly
+// like JSONPHI: a policy that does not admit it sends the default.
+func ValStr(v string) JSONValue { return JSONValue{kind: jStr, s: v} }
+func ValInt(v int64) JSONValue  { return JSONValue{kind: jInt, n: v} }
+func ValBool(v bool) JSONValue  { return JSONValue{kind: jBool, b: v} }
+func ValPHI(s phi.Sensitive[string]) JSONValue {
+	return JSONValue{kind: jPHIStr, ps: s}
+}
+func ValPHIInt(s phi.Sensitive[int64]) JSONValue {
+	return JSONValue{kind: jPHIInt, pn: s}
+}
+func ValObj(fs ...JSONField) JSONValue { return JSONValue{kind: jObj, obj: fs} }
+func ValArr(vs ...JSONValue) JSONValue { return JSONValue{kind: jArr, arr: vs} }
+
+// ValStrs is an array of plain strings.
+func ValStrs(vs ...string) JSONValue {
+	arr := make([]JSONValue, len(vs))
+	for i, v := range vs {
+		arr[i] = ValStr(v)
+	}
+	return ValArr(arr...)
+}
+
+// JSONVal puts any value under key.
+func JSONVal(key string, v JSONValue) JSONField { return JSONField{key: key, val: v} }
+
+func JSONStr(key, v string) JSONField       { return JSONVal(key, ValStr(v)) }
+func JSONInt(key string, v int64) JSONField { return JSONVal(key, ValInt(v)) }
+func JSONBool(key string, v bool) JSONField { return JSONVal(key, ValBool(v)) }
 
 // JSONPHI sends a Sensitive string if its policy admits phi.SinkAPIResponse, else its default.
-func JSONPHI(key string, s phi.Sensitive[string]) JSONField {
-	return JSONField{key: key, kind: jPHIStr, ps: s}
-}
+func JSONPHI(key string, s phi.Sensitive[string]) JSONField { return JSONVal(key, ValPHI(s)) }
 
 // JSONPHIInt is JSONPHI for integers. JSON numbers above 2^53 lose precision in JavaScript clients.
-func JSONPHIInt(key string, s phi.Sensitive[int64]) JSONField {
-	return JSONField{key: key, kind: jPHIInt, pn: s}
-}
+func JSONPHIInt(key string, s phi.Sensitive[int64]) JSONField { return JSONVal(key, ValPHIInt(s)) }
 
-// JSONObj nests an object. JSONArr nests an array of objects.
-func JSONObj(key string, fs ...JSONField) JSONField {
-	return JSONField{key: key, kind: jObj, obj: fs}
-}
+// JSONObj nests an object. JSONArr nests an array of objects; for an array of anything
+// else use JSONVal with ValArr or ValStrs.
+func JSONObj(key string, fs ...JSONField) JSONField { return JSONVal(key, ValObj(fs...)) }
 func JSONArr(key string, items ...[]JSONField) JSONField {
-	return JSONField{key: key, kind: jArr, arr: items}
+	arr := make([]JSONValue, len(items))
+	for i, it := range items {
+		arr[i] = ValObj(it...)
+	}
+	return JSONVal(key, ValArr(arr...))
 }
 
 // JSONItem builds one element for JSONArr.
@@ -124,7 +161,7 @@ type jsonBuilder struct {
 
 func (b *jsonBuilder) str(s string) {
 	// encoding/json escapes quotes, backslashes, control characters, U+2028/2029
-	// and < > & (as < ...), and replaces invalid UTF-8. It cannot fail on a string.
+	// and < > & (as \u003c ...), and replaces invalid UTF-8. It cannot fail on a string.
 	enc, _ := json.Marshal(s)
 	b.buf.Write(enc)
 }
@@ -152,7 +189,7 @@ func (b *jsonBuilder) object(fs []JSONField, path string, depth int) error {
 		if path != "" {
 			p = path + "." + f.key
 		}
-		if err := b.value(f, p, depth); err != nil {
+		if err := b.value(f.val, p, depth); err != nil {
 			return err
 		}
 		if b.buf.Len() > maxBody {
@@ -163,34 +200,49 @@ func (b *jsonBuilder) object(fs []JSONField, path string, depth int) error {
 	return nil
 }
 
-func (b *jsonBuilder) value(f JSONField, path string, depth int) error {
-	switch f.kind {
+// withhold records a Sensitive value sent as its default. A value at the top level
+// of the body has the path "$".
+func (b *jsonBuilder) withhold(path string) {
+	if path == "" {
+		path = "$"
+	}
+	b.withheld = append(b.withheld, path)
+}
+
+func (b *jsonBuilder) value(v JSONValue, path string, depth int) error {
+	switch v.kind {
 	case jStr:
-		b.str(f.s)
+		b.str(v.s)
 	case jInt:
-		b.buf.WriteString(strconv.FormatInt(f.n, 10))
+		b.buf.WriteString(strconv.FormatInt(v.n, 10))
 	case jBool:
-		b.buf.WriteString(strconv.FormatBool(f.b))
+		b.buf.WriteString(strconv.FormatBool(v.b))
 	case jPHIStr:
-		if !phi.Admits(f.ps, phi.SinkAPIResponse) {
-			b.withheld = append(b.withheld, path)
+		if !phi.Admits(v.ps, phi.SinkAPIResponse) {
+			b.withhold(path)
 		}
-		b.str(phi.Concretize(f.ps, phi.SinkAPIResponse))
+		b.str(phi.Concretize(v.ps, phi.SinkAPIResponse))
 	case jPHIInt:
-		if !phi.Admits(f.pn, phi.SinkAPIResponse) {
-			b.withheld = append(b.withheld, path)
+		if !phi.Admits(v.pn, phi.SinkAPIResponse) {
+			b.withhold(path)
 		}
-		b.buf.WriteString(strconv.FormatInt(phi.Concretize(f.pn, phi.SinkAPIResponse), 10))
+		b.buf.WriteString(strconv.FormatInt(phi.Concretize(v.pn, phi.SinkAPIResponse), 10))
 	case jObj:
-		return b.object(f.obj, path, depth+1)
+		return b.object(v.obj, path, depth+1)
 	case jArr:
+		if depth+1 > maxDepth {
+			return ErrTooDeep
+		}
 		b.buf.WriteByte('[')
-		for i, item := range f.arr {
+		for i, item := range v.arr {
 			if i > 0 {
 				b.buf.WriteByte(',')
 			}
-			if err := b.object(item, path+"["+strconv.Itoa(i)+"]", depth+1); err != nil {
+			if err := b.value(item, path+"["+strconv.Itoa(i)+"]", depth+1); err != nil {
 				return err
+			}
+			if b.buf.Len() > maxBody {
+				return ErrTooLarge
 			}
 		}
 		b.buf.WriteByte(']')
@@ -198,18 +250,28 @@ func (b *jsonBuilder) value(f JSONField, path string, depth int) error {
 	return nil
 }
 
-// WriteJSON writes a JSON object body with status. The top level is always an object
-// (never an array), which avoids legacy JSON-hijacking. The body is built completely
-// before anything is written: on a build error nothing of the caller's data is sent, a
-// fixed `{"error":"internal"}` 500 goes out instead, and the error is returned.
-// The returned Withheld lists fields that were sent as their default.
+// WriteJSON writes a JSON object body with status: WriteJSONValue(w, status, ValObj(fs...)).
 func WriteJSON(w http.ResponseWriter, status int, fs ...JSONField) (Withheld, error) {
+	return WriteJSONValue(w, status, ValObj(fs...))
+}
+
+// WriteJSONValue writes any JSON value as the body: an object, an array or a scalar.
+// The body is built completely before anything is written: on a build error nothing of
+// the caller's data is sent, a fixed `{"error":"internal"}` 500 goes out instead, and
+// the error is returned. The returned Withheld lists fields that were sent as their
+// default ("$" for a Sensitive scalar that is the whole body).
+//
+// A top-level array used to be refused, against legacy JSON hijacking (a <script src>
+// that overrides the Array constructor). Browsers since about 2010 do not run that
+// attack, and these responses are also served with nosniff and
+// Cross-Origin-Resource-Policy: same-origin, so a cross-site <script> gets nothing.
+func WriteJSONValue(w http.ResponseWriter, status int, v JSONValue) (Withheld, error) {
 	if !statusOK(status) {
 		writeFixed(w, jsonType, `{"error":"internal"}`)
 		return nil, ErrBadStatus
 	}
 	var b jsonBuilder
-	if err := b.object(fs, "", 0); err != nil {
+	if err := b.value(v, "", -1); err != nil { // the top level is depth 0, as before
 		writeFixed(w, jsonType, `{"error":"internal"}`)
 		return nil, err
 	}
