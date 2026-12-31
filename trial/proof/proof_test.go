@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	trialingest "goop/ingest/trial"
+	trialingest "goop/trial/ingest/trial"
 	"goop/trial/draft/api"
 	"goop/trial/draft/jobs"
 	"goop/trial/draft/repo"

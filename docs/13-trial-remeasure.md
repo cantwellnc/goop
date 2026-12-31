@@ -1,5 +1,14 @@
 # Trial re-measurement on the new sinks (WP1)
 
+> **Note (added later).** These numbers were measured on `track-a` 4a803fc, before PHI007
+> (`database/sql` `Scan`) and PHI008 (request body) existed. On the checker with those rules,
+> `trial/draft` gains 3 diagnostics (two PHI007, one PHI008) and `trial/draft2` gains one PHI008
+> (`api.go:58`, `trial2.Decode(r.Body)` outside ingest). The trial's ingest packages have since
+> moved from `ingest/trial` and `ingest/trial2` to `trial/ingest/trial` and `trial/ingest/trial2`,
+> so that `ingest/` holds only reusable adapters and the adoption tests can copy it; run the
+> checker on the trial with `-ingest=goop/ingest,goop/trial/ingest`. The re-measurement on the
+> precision changes is in `docs/17-precision.md`.
+
 Question: the first trial (`docs/09-track-a-trial.md`) reported 37 diagnostics on the draft
 service and a 46 to 59 percent false-positive rate, and listed the sinks it was missing. The
 database sink (`docs/10`), the HTTP response sinks (`docs/11`), the FHIR adapter (`docs/12`) and

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	trialingest "goop/ingest/trial"
+	trialingest "goop/trial/ingest/trial"
 	"goop/trial/adapted/repo"
 	"goop/trusted/sinklib"
 )

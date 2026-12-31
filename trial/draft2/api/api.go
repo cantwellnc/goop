@@ -6,7 +6,7 @@ import (
 	"errors"
 	"net/http"
 
-	"goop/ingest/trial2"
+	"goop/trial/ingest/trial2"
 	"goop/trial/draft2/repo"
 	"goop/trial/patient"
 	"goop/trusted/sinklib"

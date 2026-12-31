@@ -10,7 +10,7 @@ import (
 	"sync"
 
 	"goop/ingest/sqlrow"
-	"goop/ingest/trial2"
+	"goop/trial/ingest/trial2"
 	"goop/trial/patient"
 	"goop/trusted/sinklib"
 )

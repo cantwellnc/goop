@@ -10,7 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	trialingest "goop/ingest/trial"
+	trialingest "goop/trial/ingest/trial"
 	"goop/trial/draft/repo"
 	"goop/trial/patient"
 	"goop/trusted/sinklib"

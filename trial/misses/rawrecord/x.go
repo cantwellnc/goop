@@ -4,7 +4,7 @@ package rawrecord
 import (
 	"log/slog"
 
-	trialingest "goop/ingest/trial"
+	trialingest "goop/trial/ingest/trial"
 )
 
 func Leak(r trialingest.Record) { slog.Info("saving", "record", r) }

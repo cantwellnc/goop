@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	trialingest "goop/ingest/trial"
+	trialingest "goop/trial/ingest/trial"
 	"goop/trial/patient"
 )
 

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"sync"
 
-	trialingest "goop/ingest/trial"
+	trialingest "goop/trial/ingest/trial"
 )
 
 var ErrNotFound = errors.New("patient not found")

@@ -9,7 +9,7 @@ import (
 	"os"
 	"time"
 
-	trialingest "goop/ingest/trial"
+	trialingest "goop/trial/ingest/trial"
 	"goop/trial/adapted/api"
 	"goop/trial/adapted/jobs"
 	"goop/trial/adapted/repo"

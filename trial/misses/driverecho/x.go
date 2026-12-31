@@ -5,7 +5,7 @@ import (
 	"context"
 	"log/slog"
 
-	trialingest "goop/ingest/trial"
+	trialingest "goop/trial/ingest/trial"
 	"goop/trial/adapted/repo"
 )
 
