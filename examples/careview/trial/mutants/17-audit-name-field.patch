@@ -1,0 +1,16 @@
+diff --git a/examples/careview/internal/audit/audit.go b/examples/careview/internal/audit/audit.go
+index f47b5d5..991b120 100644
+--- a/examples/careview/internal/audit/audit.go
++++ b/examples/careview/internal/audit/audit.go
+@@ -38,7 +38,10 @@ func (t *Trail) Record(actor, action string, mrn phi.Sensitive[string]) error {
+ 	if err != nil {
+ 		return err
+ 	}
+-	return t.write(Event{Actor: actor, Action: action, Subject: subject})
++	return t.enc.Encode(struct {
++		Event
++		Name phi.Sensitive[string] `json:"name"`
++	}{Event{Time: t.now().UTC(), Actor: actor, Action: action, Subject: subject}, mrn})
+ }
+ 
+ // RecordList writes one event for a list read, without subjects.

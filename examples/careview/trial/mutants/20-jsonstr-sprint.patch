@@ -1,0 +1,21 @@
+diff --git a/examples/careview/internal/httpapi/server.go b/examples/careview/internal/httpapi/server.go
+index fe92a6e..5b97b35 100644
+--- a/examples/careview/internal/httpapi/server.go
++++ b/examples/careview/internal/httpapi/server.go
+@@ -7,6 +7,7 @@ import (
+ 	"crypto/rand"
+ 	"encoding/hex"
+ 	"errors"
++	"fmt"
+ 	"log/slog"
+ 	"net/http"
+ 	"regexp"
+@@ -138,7 +139,7 @@ func patientJSON(p chart.Patient) sinklib.JSONValue {
+ 	return sinklib.ValObj(
+ 		sinklib.JSONStr("id", p.ID),
+ 		sinklib.JSONStr("ward", p.Ward),
+-		sinklib.JSONPHI("name", p.Name),
++		sinklib.JSONStr("name", fmt.Sprint(p.Name)),
+ 		sinklib.JSONPHI("dob", p.DOB),
+ 	)
+ }

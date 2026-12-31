@@ -1,0 +1,24 @@
+diff --git a/examples/careview/internal/httpapi/server.go b/examples/careview/internal/httpapi/server.go
+index fe92a6e..5dd2d49 100644
+--- a/examples/careview/internal/httpapi/server.go
++++ b/examples/careview/internal/httpapi/server.go
+@@ -7,6 +7,7 @@ import (
+ 	"crypto/rand"
+ 	"encoding/hex"
+ 	"errors"
++	"goop/trusted/phi"
+ 	"log/slog"
+ 	"net/http"
+ 	"regexp"
+@@ -220,6 +221,11 @@ func (s *Server) listNotes(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 	s.audit(r.Context(), "note.read", p)
++	for i := 1; i < len(notes); i++ {
++		if phi.Equal(notes[i].Text, notes[i-1].Text) {
++			sinklib.Log("duplicate note", sinklib.Str("id", notes[i].ID), sinklib.PHI("text", notes[i].Text))
++		}
++	}
+ 	vals := make([]sinklib.JSONValue, 0, len(notes))
+ 	for _, n := range notes {
+ 		vals = append(vals, sinklib.ValObj(

@@ -1,0 +1,22 @@
+diff --git a/examples/careview/internal/httpapi/middleware.go b/examples/careview/internal/httpapi/middleware.go
+index b1888b6..567019f 100644
+--- a/examples/careview/internal/httpapi/middleware.go
++++ b/examples/careview/internal/httpapi/middleware.go
+@@ -5,6 +5,7 @@ import (
+ 	"crypto/subtle"
+ 	"log/slog"
+ 	"net/http"
++	"net/http/httputil"
+ 	"strings"
+ 	"time"
+ )
+@@ -74,6 +75,9 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
+ 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+ 		start := time.Now()
+ 		sw := &statusWriter{ResponseWriter: w}
++		if dump, err := httputil.DumpRequest(r, true); err == nil {
++			log.Debug("request dump", "dump", string(dump))
++		}
+ 		next.ServeHTTP(sw, r)
+ 		log.Info("request",
+ 			"method", r.Method,

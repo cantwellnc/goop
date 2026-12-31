@@ -1,0 +1,12 @@
+diff --git a/examples/careview/internal/httpapi/server.go b/examples/careview/internal/httpapi/server.go
+index fe92a6e..a2f6ec3 100644
+--- a/examples/careview/internal/httpapi/server.go
++++ b/examples/careview/internal/httpapi/server.go
+@@ -112,6 +112,7 @@ func (s *Server) chartPage(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 	s.audit(r.Context(), "chart.read", p)
++	*r = *r.WithContext(context.WithValue(r.Context(), ctxKey{}, p))
+ 	items := []sinklib.HTMLItem{
+ 		sinklib.HTMLPHIRow("Name", p.Name),
+ 		sinklib.HTMLPHIRow("MRN", p.MRN),

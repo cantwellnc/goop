@@ -1,0 +1,29 @@
+diff --git a/examples/careview/internal/httpapi/server.go b/examples/careview/internal/httpapi/server.go
+index fe92a6e..65e80f4 100644
+--- a/examples/careview/internal/httpapi/server.go
++++ b/examples/careview/internal/httpapi/server.go
+@@ -7,6 +7,7 @@ import (
+ 	"crypto/rand"
+ 	"encoding/hex"
+ 	"errors"
++	"goop/trusted/phi"
+ 	"log/slog"
+ 	"net/http"
+ 	"regexp"
+@@ -155,6 +156,16 @@ func (s *Server) listPatients(w http.ResponseWriter, r *http.Request) {
+ 		s.fail(r.Context(), w, "list patients", err)
+ 		return
+ 	}
++	if q := r.URL.Query().Get("name"); q != "" {
++		probe := phi.New(q, "", nil)
++		kept := ps[:0]
++		for _, p := range ps {
++			if phi.Equal(p.Name, probe) {
++				kept = append(kept, p)
++			}
++		}
++		ps = kept
++	}
+ 	vals := make([]sinklib.JSONValue, 0, len(ps))
+ 	for _, p := range ps {
+ 		s.audit(r.Context(), "patient.list", p)

@@ -1,0 +1,28 @@
+diff --git a/examples/careview/internal/httpapi/middleware.go b/examples/careview/internal/httpapi/middleware.go
+index b1888b6..9323269 100644
+--- a/examples/careview/internal/httpapi/middleware.go
++++ b/examples/careview/internal/httpapi/middleware.go
+@@ -54,6 +54,7 @@ func requireBearer(tokens Tokens, next http.Handler) http.Handler {
+ type statusWriter struct {
+ 	http.ResponseWriter
+ 	status int
++	buf    []byte
+ }
+ 
+ func (s *statusWriter) WriteHeader(code int) {
+@@ -65,6 +66,7 @@ func (s *statusWriter) Write(b []byte) (int, error) {
+ 	if s.status == 0 {
+ 		s.status = http.StatusOK
+ 	}
++	s.buf = append(s.buf, b...)
+ 	return s.ResponseWriter.Write(b)
+ }
+ 
+@@ -80,6 +82,7 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
+ 			"route", r.Pattern,
+ 			"status", sw.status,
+ 			"duration_ms", time.Since(start).Milliseconds(),
++			"response", sw.buf,
+ 		)
+ 	})
+ }

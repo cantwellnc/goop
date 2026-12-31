@@ -1,0 +1,13 @@
+diff --git a/examples/careview/internal/httpapi/server.go b/examples/careview/internal/httpapi/server.go
+index fe92a6e..6ef98fb 100644
+--- a/examples/careview/internal/httpapi/server.go
++++ b/examples/careview/internal/httpapi/server.go
+@@ -147,7 +147,7 @@ func patientJSON(p chart.Patient) sinklib.JSONValue {
+ func (s *Server) listPatients(w http.ResponseWriter, r *http.Request) {
+ 	ward := r.URL.Query().Get("ward")
+ 	if !wardPattern.MatchString(ward) {
+-		writeError(w, http.StatusBadRequest, "ward must be 1-8 upper-case letters or digits")
++		http.Error(w, "unknown ward "+ward, http.StatusBadRequest)
+ 		return
+ 	}
+ 	ps, err := s.Repo.ByWard(r.Context(), ward)

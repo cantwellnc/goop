@@ -1,0 +1,41 @@
+diff --git a/examples/careview/internal/httpapi/server.go b/examples/careview/internal/httpapi/server.go
+index fe92a6e..006bcc9 100644
+--- a/examples/careview/internal/httpapi/server.go
++++ b/examples/careview/internal/httpapi/server.go
+@@ -112,6 +112,11 @@ func (s *Server) chartPage(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 	s.audit(r.Context(), "chart.read", p)
++	if sr, ok := s.Repo.(*store.SQLRepo); ok {
++		if name, err := sr.DisplayName(r.Context(), p.ID); err == nil {
++			s.Log.Info("chart opened", "patient", name)
++		}
++	}
+ 	items := []sinklib.HTMLItem{
+ 		sinklib.HTMLPHIRow("Name", p.Name),
+ 		sinklib.HTMLPHIRow("MRN", p.MRN),
+diff --git a/examples/careview/internal/store/store.go b/examples/careview/internal/store/store.go
+index 0aa1e92..e783170 100644
+--- a/examples/careview/internal/store/store.go
++++ b/examples/careview/internal/store/store.go
+@@ -86,6 +86,20 @@ func Seed(ctx context.Context, db *sql.DB) error {
+ 
+ const patientCols = `id, ward, name, mrn, dob`
+ 
++// DisplayName returns the patient's name for log lines.
++func (r *SQLRepo) DisplayName(ctx context.Context, id string) (string, error) {
++	rows, err := sqlrow.Query(ctx, r.db, `SELECT name FROM patients WHERE id = ?`, sinklib.ArgString(id))
++	if err != nil {
++		return "", err
++	}
++	defer rows.Close()
++	var name string
++	if rows.Next() {
++		err = rows.Scan(sqlrow.String(&name))
++	}
++	return name, err
++}
++
+ func scanPatient(rows *sqlrow.Rows, p *chart.Patient) error {
+ 	return rows.Scan(
+ 		sqlrow.String(&p.ID),

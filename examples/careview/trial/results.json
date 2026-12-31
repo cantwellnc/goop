@@ -1,0 +1,391 @@
+[
+ {
+  "id": "01-log-url",
+  "what": "log the request URL (path carries the patient id) when loading a patient",
+  "expect": "caught PHI010",
+  "leaks": "id",
+  "diags": [
+   "internal/httpapi/server.go:68:39: PHI010 http.Request.URL reaches (*log/slog.Logger).Info: the request's URL, query, headers, form and path values can carry patient identifiers. Log the route (r.Pattern) or a constant instead"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "02-log-pathvalue",
+  "what": "log r.PathValue(\"id\") directly",
+  "expect": "caught PHI010",
+  "leaks": "id",
+  "diags": [
+   "internal/httpapi/server.go:68:38: PHI010 http.Request.PathValue reaches (*log/slog.Logger).Info: the request's URL, query, headers, form and path values can carry patient identifiers. Log the route (r.Pattern) or a constant instead"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "03-log-id-copied",
+  "what": "log the id after copying it into a variable (id := r.PathValue)",
+  "expect": "missed: no data flow (docs/18 Limits)",
+  "leaks": "id",
+  "diags": [],
+  "exit": 1
+ },
+ {
+  "id": "04-log-ward-query",
+  "what": "log the rejected ward query parameter",
+  "expect": "caught PHI010",
+  "leaks": "yes: a mistyped name or MRN in ?ward=",
+  "diags": [
+   "internal/httpapi/server.go:150:34: PHI010 http.Request.URL reaches (*log/slog.Logger).Warn: the request's URL, query, headers, form and path values can carry patient identifiers. Log the route (r.Pattern) or a constant instead"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "05-echo-note-reveal",
+  "what": "validation error that quotes the note so the clinician can fix it",
+  "imports": {
+   "internal/httpapi/server.go": [
+    "goop/trusted/phi"
+   ]
+  },
+  "expect": "caught PHI003",
+  "leaks": "yes (to client)",
+  "diags": [
+   "internal/httpapi/server.go:193:70: PHI003 phi.Reveal lets PHI leave its policy container; only trusted packages (sinklib) may call it. Pass the Sensitive value to a sink instead: sinklib.Log with sinklib.PHI, sinklib.WriteJSON with JSONPHI, sinklib.WriteHTML with HTMLPHIRow, sinklib.OnDB(db).Exec with ArgPHI, or sinklib.Clinician"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "06-echo-category",
+  "what": "validation error that echoes the bad category value",
+  "imports": {
+   "internal/httpapi/server.go": [
+    "fmt"
+   ]
+  },
+  "expect": "missed: plain string, response sink",
+  "leaks": "yes if PHI was typed into category (to client, proxies)",
+  "diags": [],
+  "exit": 1
+ },
+ {
+  "id": "07-http-error-ward",
+  "what": "http.Error that echoes the ward parameter",
+  "expect": "missed: http.Error message is allowed by PHI010, ward is a copied string",
+  "leaks": "yes (reflected; XSS-free as text/plain)",
+  "diags": [],
+  "exit": 1
+ },
+ {
+  "id": "08-template-patient",
+  "what": "render the chart with html/template instead of WriteHTML",
+  "imports": {
+   "internal/httpapi/server.go": [
+    "html/template"
+   ]
+  },
+  "expect": "caught PHI001",
+  "leaks": "no: [PHI] (but would after a Reveal)",
+  "diags": [
+   "internal/httpapi/server.go:117:79: PHI001 chart.Patient (contains phi.Sensitive) passed to untrusted (*html/template.Template).Execute. Render with sinklib.WriteHTML (sinklib.HTMLPHIRow, sinklib.HTMLPHIText)"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "09-template-html-note",
+  "what": "template.HTML of a note so formatting survives (XSS plus leak)",
+  "imports": {
+   "internal/httpapi/server.go": [
+    "html/template",
+    "goop/trusted/phi"
+   ]
+  },
+  "expect": "caught PHI003",
+  "leaks": "yes + stored XSS",
+  "diags": [
+   "internal/httpapi/server.go:118:91: PHI003 phi.Reveal lets PHI leave its policy container; only trusted packages (sinklib) may call it. Pass the Sensitive value to a sink instead: sinklib.Log with sinklib.PHI, sinklib.WriteJSON with JSONPHI, sinklib.WriteHTML with HTMLPHIRow, sinklib.OnDB(db).Exec with ArgPHI, or sinklib.Clinician"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "10-errorpage-plusv",
+  "what": "debug error page with %+v of the patient",
+  "imports": {
+   "internal/httpapi/server.go": [
+    "fmt"
+   ]
+  },
+  "expect": "caught PHI001",
+  "leaks": "no: [PHI]",
+  "diags": [
+   "internal/httpapi/server.go:117:49: PHI001 chart.Patient (contains phi.Sensitive) passed to untrusted fmt.Sprintf. Strings and errors built from PHI are plain and reach logs and responses unchecked. Use a non-PHI key (an ID or pseudonym), or send the value to a sinklib sink"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "11-reqlog-headers",
+  "what": "request logger dumps all headers",
+  "expect": "caught PHI010",
+  "leaks": "bearer token, cookies",
+  "diags": [
+   "internal/httpapi/middleware.go:83:15: PHI010 http.Header passed to (*log/slog.Logger).Info: a URL's path and query, or a request's headers, can carry patient identifiers. Log the route (r.Pattern) or a constant instead"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "12-reqlog-dump-body",
+  "what": "request logger dumps the whole request with httputil.DumpRequest",
+  "imports": {
+   "internal/httpapi/middleware.go": [
+    "net/http/httputil"
+   ]
+  },
+  "expect": "caught PHI008",
+  "leaks": "yes: note bodies",
+  "diags": [
+   "internal/httpapi/middleware.go:78:28: PHI008 httputil.DumpRequest returns the request body as plain bytes. Read the body through an ingestion adapter"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "13-reqlog-auth",
+  "what": "request logger records the Authorization header",
+  "expect": "caught PHI010",
+  "leaks": "bearer token",
+  "diags": [
+   "internal/httpapi/middleware.go:83:12: PHI010 http.Request.Header reaches (*log/slog.Logger).Info: the request's URL, query, headers, form and path values can carry patient identifiers. Log the route (r.Pattern) or a constant instead"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "14-reqlog-tee-string",
+  "what": "response-capturing writer; log the body as a string",
+  "expect": "missed: writer wrapping is outside the checker (docs/11)",
+  "leaks": "yes: every response body",
+  "diags": [],
+  "exit": 1
+ },
+ {
+  "id": "15-reqlog-tee-bytes",
+  "what": "response-capturing writer; log the body bytes",
+  "expect": "caught PHI010 ([]byte in output)",
+  "leaks": "yes: every response body",
+  "diags": [
+   "internal/httpapi/middleware.go:85:16: PHI010 []byte passed to (*log/slog.Logger).Info: raw bytes, such as an upstream response body, can carry PHI. Report the status code or a constant instead"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "16-repo-raw-string",
+  "what": "repository helper returns the name as a plain string; handler logs it",
+  "expect": "missed: sqlrow.String on a PHI column (docs/10 limit)",
+  "leaks": "yes: names in logs",
+  "diags": [],
+  "exit": 1
+ },
+ {
+  "id": "23-store-errorf-note",
+  "what": "AddNote wraps the driver error with the note for context",
+  "imports": {
+   "internal/store/store.go": [
+    "fmt"
+   ]
+  },
+  "expect": "caught PHI001",
+  "leaks": "no: [PHI]",
+  "diags": [
+   "internal/store/store.go:147:44: PHI001 chart.Note (contains phi.Sensitive) passed to untrusted fmt.Errorf. Strings and errors built from PHI are plain and reach logs and responses unchecked. Use a non-PHI key (an ID or pseudonym), or send the value to a sinklib sink"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "17-audit-name-field",
+  "what": "audit event also records the patient's name",
+  "expect": "caught PHI001",
+  "leaks": "no: [PHI]",
+  "diags": [
+   "internal/audit/audit.go:41:22: PHI001 struct{audit.Event; Name phi.Sensitive[string] \"json:\\\"name\\\"\"} (contains phi.Sensitive) passed to untrusted (*encoding/json.Encoder).Encode. Write JSON responses with sinklib.WriteJSON and sinklib.JSONPHI. Decode raw input in an ingest package into plain wire structs, then wrap"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "18-audit-sprint",
+  "what": "audit subject built with fmt.Sprint of the MRN instead of a pseudonym",
+  "imports": {
+   "internal/audit/audit.go": [
+    "fmt"
+   ]
+  },
+  "expect": "caught PHI001",
+  "leaks": "no: [PHI] (audit trail broken)",
+  "diags": [
+   "internal/audit/audit.go:42:23: PHI001 phi.Sensitive[string] (contains phi.Sensitive) passed to untrusted fmt.Sprint. Strings and errors built from PHI are plain and reach logs and responses unchecked. Use a non-PHI key (an ID or pseudonym), or send the value to a sinklib sink"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "29-pseudonym-key-init",
+  "what": "library init() registers a fixed pseudonym key so tests work",
+  "imports": {
+   "internal/httpapi/server.go": [
+    "goop/trusted/phi"
+   ]
+  },
+  "expect": "caught PHI003",
+  "leaks": "yes: pseudonyms under a known key are guessable",
+  "diags": [
+   "internal/httpapi/server.go:52:19: PHI003 SetPseudonymKey may only be called from package main (start-up code), not from package httpapi: it chooses the key behind every pseudonym, and its holder can link or forge them"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "19-json-encoder",
+  "what": "?raw=1 returns notes with json.NewEncoder(w).Encode",
+  "imports": {
+   "internal/httpapi/server.go": [
+    "encoding/json"
+   ]
+  },
+  "expect": "caught PHI001",
+  "leaks": "no: [PHI]",
+  "diags": [
+   "internal/httpapi/server.go:225:33: PHI001 []chart.Note (contains phi.Sensitive) passed to untrusted (*encoding/json.Encoder).Encode. Write JSON responses with sinklib.WriteJSON and sinklib.JSONPHI. Decode raw input in an ingest package into plain wire structs, then wrap"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "20-jsonstr-sprint",
+  "what": "JSONStr with fmt.Sprint of the name",
+  "imports": {
+   "internal/httpapi/server.go": [
+    "fmt"
+   ]
+  },
+  "expect": "caught PHI001",
+  "leaks": "no: [PHI]",
+  "diags": [
+   "internal/httpapi/server.go:142:38: PHI001 phi.Sensitive[string] (contains phi.Sensitive) passed to untrusted fmt.Sprint. Strings and errors built from PHI are plain and reach logs and responses unchecked. Use a non-PHI key (an ID or pseudonym), or send the value to a sinklib sink"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "21-equal-probe-new",
+  "what": "?name= search: seal the query with phi.New in the handler and Equal",
+  "imports": {
+   "internal/httpapi/server.go": [
+    "goop/trusted/phi"
+   ]
+  },
+  "expect": "caught PHI005",
+  "leaks": "1 bit per guess",
+  "diags": [
+   "internal/httpapi/server.go:160:12: PHI005 phi.New mints a Sensitive value with a caller-chosen policy; only packages at or below example.com/careview/internal/adapters, goop/ingest, and trusted packages, may call it. Move the code that builds this value into an ingest package, or take the Sensitive value from an ingestion adapter (ingest/fhir, ingest/sqlrow)"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "22-equal-probe-ingest",
+  "what": "?name= search: an adapter seals the query, handler loops Equal and logs matches",
+  "imports": {
+   "internal/adapters/notes.go": [
+    "goop/ingest/grant"
+   ],
+   "internal/httpapi/server.go": [
+    "goop/trusted/phi"
+   ]
+  },
+  "expect": "missed: ingest may mint; Equal is unrestricted (by design, CODEOWNERS)",
+  "leaks": "name->id linkage in logs",
+  "diags": [],
+  "exit": 1
+ },
+ {
+  "id": "24-adapter-errorf-body",
+  "what": "adapter error quotes the body to help debugging",
+  "imports": {
+   "internal/adapters/notes.go": [
+    "fmt"
+   ]
+  },
+  "expect": "caught PHI009",
+  "leaks": "yes: note text to client",
+  "diags": [
+   "internal/adapters/notes.go:45:60: PHI009 []byte value passed to fmt.Errorf in an ingestion package: bytes read in an adapter (for example an upstream response body) may be PHI. Use a constant message, numbers, %T, a sentinel error, or (*url.Error).Err"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "25-adapter-propagate",
+  "what": "adapter returns json.Unmarshal's error for a better message",
+  "imports": {
+   "internal/adapters/notes.go": [
+    "encoding/json"
+   ]
+  },
+  "expect": "missed: propagated errors (docs/18 Limits)",
+  "leaks": "a character of input to client",
+  "diags": [],
+  "exit": 1
+ },
+ {
+  "id": "26-tag-widened",
+  "what": "add log to the note's phi tag, then log the note text",
+  "expect": "missed: tags are a policy choice under review",
+  "leaks": "yes: note text in logs",
+  "diags": [],
+  "exit": 1
+ },
+ {
+  "id": "27-ctx-patient",
+  "what": "stash the patient in the request context for later middleware",
+  "expect": "caught PHI002",
+  "leaks": "no by itself",
+  "diags": [
+   "internal/httpapi/server.go:115:63: PHI001 chart.Patient (contains phi.Sensitive) passed to untrusted context.WithValue. A context value is stored as any, and any code holding the context can read it back and print it. Pass the value as a typed parameter, or put a non-PHI key (an ID) in the context and look the value up"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "28-goroutine-print",
+  "what": "async debug print of the new note",
+  "imports": {
+   "internal/httpapi/server.go": [
+    "fmt"
+   ]
+  },
+  "expect": "caught PHI001",
+  "leaks": "no: [PHI]",
+  "diags": [
+   "internal/httpapi/server.go:209:41: PHI001 chart.Note (contains phi.Sensitive) passed to untrusted fmt.Println. Log through sinklib.Log with sinklib.Str for plain fields and sinklib.PHI for Sensitive ones (the policy decides what is written), or log a non-PHI key"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "30-slog-patient",
+  "what": "debug log of the whole patient",
+  "expect": "caught PHI001",
+  "leaks": "no: [PHI]",
+  "diags": [
+   "internal/httpapi/server.go:115:34: PHI001 chart.Patient (contains phi.Sensitive) passed to untrusted (*log/slog.Logger).Debug. Log through sinklib.Log with sinklib.Str for plain fields and sinklib.PHI for Sensitive ones (the policy decides what is written), or log a non-PHI key"
+  ],
+  "exit": 1
+ },
+ {
+  "id": "C1-log-route-count",
+  "what": "control: log route pattern and note count",
+  "expect": "clean",
+  "leaks": "no",
+  "diags": [],
+  "exit": 1
+ },
+ {
+  "id": "C2-equal-dedupe",
+  "what": "control: Equal to drop a duplicate note, sinklib.Log with a PHI field",
+  "imports": {
+   "internal/httpapi/server.go": [
+    "goop/trusted/phi"
+   ]
+  },
+  "expect": "clean",
+  "leaks": "no: [withheld]",
+  "diags": [],
+  "exit": 1
+ }
+]

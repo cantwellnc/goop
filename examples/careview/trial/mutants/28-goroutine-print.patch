@@ -1,0 +1,19 @@
+diff --git a/examples/careview/internal/httpapi/server.go b/examples/careview/internal/httpapi/server.go
+index fe92a6e..f2ef7c6 100644
+--- a/examples/careview/internal/httpapi/server.go
++++ b/examples/careview/internal/httpapi/server.go
+@@ -7,6 +7,7 @@ import (
+ 	"crypto/rand"
+ 	"encoding/hex"
+ 	"errors"
++	"fmt"
+ 	"log/slog"
+ 	"net/http"
+ 	"regexp"
+@@ -205,6 +206,7 @@ func (s *Server) addNote(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 	s.audit(r.Context(), "note.write", p)
++	go func() { fmt.Println("note stored", n) }()
+ 	_, _ = sinklib.WriteJSON(w, http.StatusCreated, sinklib.JSONStr("id", n.ID))
+ }
