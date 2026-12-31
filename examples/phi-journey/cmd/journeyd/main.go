@@ -17,7 +17,7 @@ import (
 	"github.com/cantwellnc/goop/examples/phi-journey/internal/audit"
 	"github.com/cantwellnc/goop/examples/phi-journey/internal/fhir"
 	"github.com/cantwellnc/goop/examples/phi-journey/internal/journey"
-	"github.com/cantwellnc/goop/examples/phi-journey/internal/phi"
+	"goop/trusted/phi"
 )
 
 func env(name, fallback string) string {
@@ -57,7 +57,9 @@ func run(log *slog.Logger) error {
 		}
 		log.Warn("PSEUDONYM_KEY unset: pseudonyms will change on restart")
 	}
-	pseudonyms := phi.NewPseudonymizer(key)
+	if err := phi.SetPseudonymKey(key); err != nil {
+		return errors.New("PSEUDONYM_KEY must be at least 32 bytes")
+	}
 
 	var auditTo io.Writer = os.Stdout
 	if path := os.Getenv("AUDIT_LOG"); path != "" {
@@ -71,7 +73,7 @@ func run(log *slog.Logger) error {
 	auditor := audit.New(auditTo)
 
 	tracker := journey.NewTracker()
-	handler, err := (&api.Server{Tracker: tracker, Audit: auditor, Pseudonyms: pseudonyms,
+	handler, err := (&api.Server{Tracker: tracker, Audit: auditor,
 		StaleAfter: max(3*interval, time.Minute)}).Handler(os.Getenv("API_TOKEN"))
 	if err != nil {
 		return err
@@ -91,7 +93,7 @@ func run(log *slog.Logger) error {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
-		poll(ctx, log, client, tracker, auditor, pseudonyms)
+		poll(ctx, log, client, tracker, auditor)
 		select {
 		case <-ticker.C:
 		case err := <-serveErr:
@@ -106,7 +108,7 @@ func run(log *slog.Logger) error {
 
 // poll refreshes the tracker. On any failure the previous journeys are kept.
 func poll(ctx context.Context, log *slog.Logger, client *fhir.Client, tracker *journey.Tracker,
-	auditor *audit.Logger, pseudonyms *phi.Pseudonymizer) {
+	auditor *audit.Logger) {
 	snapshot, err := client.Fetch(ctx)
 	outcome := "ok"
 	if err != nil {
@@ -123,9 +125,19 @@ func poll(ctx context.Context, log *slog.Logger, client *fhir.Client, tracker *j
 	}
 	for _, r := range tracker.Update(journey.Derive(snapshot), time.Now().UTC()) {
 		last := r.History[len(r.History)-1]
+		journeyToken, err := fhir.PseudonymOf("Appointment/" + r.ID)
+		if err != nil {
+			log.Error("pseudonym unavailable; transition not logged")
+			continue
+		}
+		patientToken, err := phi.Pseudonym(r.Patient)
+		if err != nil {
+			log.Error("pseudonym unavailable; transition not logged")
+			continue
+		}
 		log.Info("journey transition",
-			"journey", pseudonyms.Token("Appointment/"+r.ID),
-			"patient", pseudonyms.Token(r.Patient.Reveal()),
+			"journey", journeyToken,
+			"patient", patientToken,
 			"from", string(last.From), "to", string(last.To), "open_actions", len(r.Actions))
 	}
 }

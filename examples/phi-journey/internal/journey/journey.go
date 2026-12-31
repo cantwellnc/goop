@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/cantwellnc/goop/examples/phi-journey/internal/fhir"
-	"github.com/cantwellnc/goop/examples/phi-journey/internal/phi"
+	"goop/trusted/phi"
 )
 
 // Stage is where a journey currently stands.
@@ -51,7 +51,7 @@ type Action struct {
 // ordered out of it.
 type Journey struct {
 	ID           string // ID of the originating Appointment
-	Patient      phi.String
+	Patient      phi.Sensitive[string]
 	Stage        Stage
 	Appointments []string
 	Actions      []Action
@@ -93,18 +93,23 @@ type index struct {
 
 // refID returns the ID in a relative reference of the given type.
 func refID(r fhir.Reference, resourceType string) (string, bool) {
-	id, ok := strings.CutPrefix(r.Reference.Reveal(), resourceType+"/")
+	id, ok := strings.CutPrefix(r.Reference, resourceType+"/")
 	return id, ok && id != ""
 }
 
-func patientOf(a fhir.Appointment) phi.String {
+// patientOf returns the appointment's patient. Ingestion leaves Actor zero for
+// participants that are not patients.
+func patientOf(a fhir.Appointment) phi.Sensitive[string] {
 	for _, p := range a.Participant {
-		if _, ok := refID(p.Actor, "Patient"); ok {
+		if !isZero(p.Actor.Reference) {
 			return p.Actor.Reference
 		}
 	}
-	return phi.String{}
+	return phi.Sensitive[string]{}
 }
+
+// isZero reports whether there is no patient reference.
+func isZero(p phi.Sensitive[string]) bool { return phi.Equal(p, phi.Sensitive[string]{}) }
 
 func buildIndex(s fhir.Snapshot) index {
 	ix := index{
@@ -161,7 +166,7 @@ func Derive(s fhir.Snapshot) []Journey {
 
 	// An appointment booked against a known order of the same patient belongs
 	// to that order's journey; every other appointment starts its own.
-	orderPatient := map[string]phi.String{}
+	orderPatient := map[string]phi.Sensitive[string]{}
 	for _, list := range ix.orders {
 		for _, o := range list {
 			orderPatient[o.ID] = o.Subject.Reference
@@ -170,7 +175,7 @@ func Derive(s fhir.Snapshot) []Journey {
 	isFollowUp := func(a fhir.Appointment) bool {
 		for _, r := range a.BasedOn {
 			if id, ok := refID(r, "ServiceRequest"); ok {
-				if p, known := orderPatient[id]; known && p.Equal(patientOf(a)) {
+				if p, known := orderPatient[id]; known && phi.Equal(p, patientOf(a)) {
 					return true
 				}
 			}
@@ -180,7 +185,7 @@ func Derive(s fhir.Snapshot) []Journey {
 
 	var out []Journey
 	for _, a := range s.Appointments {
-		if a.Status == "entered-in-error" || patientOf(a).IsZero() || isFollowUp(a) {
+		if a.Status == "entered-in-error" || isZero(patientOf(a)) || isFollowUp(a) {
 			continue
 		}
 		out = append(out, ix.walk(a))
@@ -208,19 +213,19 @@ func (ix index) walk(root fhir.Appointment) Journey {
 
 		var encounterLive, encounterDone bool
 		for _, e := range ix.encounters[a.ID] {
-			if !e.Subject.Reference.Equal(patient) || e.Status == "entered-in-error" || e.Status == "cancelled" {
+			if !phi.Equal(e.Subject.Reference, patient) || e.Status == "entered-in-error" || e.Status == "cancelled" {
 				continue
 			}
 			encounterLive = encounterLive || e.Status == "in-progress"
 			encounterDone = encounterDone || e.Status == "finished"
 
 			for _, o := range ix.orders[e.ID] {
-				if seenOrder[o.ID] || !o.Subject.Reference.Equal(patient) {
+				if seenOrder[o.ID] || !phi.Equal(o.Subject.Reference, patient) {
 					continue
 				}
 				seenOrder[o.ID] = true
 				for _, next := range ix.booked[o.ID] {
-					if next.Status != "entered-in-error" && patientOf(next).Equal(patient) && !seenAppt[next.ID] {
+					if next.Status != "entered-in-error" && phi.Equal(patientOf(next), patient) && !seenAppt[next.ID] {
 						seenAppt[next.ID] = true
 						queue = append(queue, next)
 					}
@@ -263,19 +268,19 @@ func (ix index) walk(root fhir.Appointment) Journey {
 
 // finished reports whether the patient's encounter for an appointment is over,
 // even if the appointment status has not caught up.
-func (ix index) finished(a fhir.Appointment, patient phi.String) bool {
+func (ix index) finished(a fhir.Appointment, patient phi.Sensitive[string]) bool {
 	return slices.ContainsFunc(ix.encounters[a.ID], func(e fhir.Encounter) bool {
-		return e.Status == "finished" && e.Subject.Reference.Equal(patient)
+		return e.Status == "finished" && phi.Equal(e.Subject.Reference, patient)
 	})
 }
 
 // order records what is still outstanding for one order.
-func (ix index) order(o fhir.ServiceRequest, patient phi.String, j *Journey, f *flags) {
+func (ix index) order(o fhir.ServiceRequest, patient phi.Sensitive[string], j *Journey, f *flags) {
 	ref := "ServiceRequest/" + o.ID
 	var active bool // a live appointment is booked against the order
 	var attended bool
 	for _, a := range ix.booked[o.ID] {
-		if !patientOf(a).Equal(patient) {
+		if !phi.Equal(patientOf(a), patient) {
 			continue
 		}
 		switch a.Status {
@@ -296,7 +301,7 @@ func (ix index) order(o fhir.ServiceRequest, patient phi.String, j *Journey, f *
 	case diagnostic:
 		for _, d := range ix.reports[o.ID] {
 			final := d.Status == "final" || d.Status == "amended" || d.Status == "corrected" || d.Status == "appended"
-			done = done || (final && d.Subject.Reference.Equal(patient))
+			done = done || (final && phi.Equal(d.Subject.Reference, patient))
 		}
 		if !done {
 			f.awaiting = true
@@ -304,7 +309,7 @@ func (ix index) order(o fhir.ServiceRequest, patient phi.String, j *Journey, f *
 		}
 	case procedure:
 		for _, p := range ix.procedures[o.ID] {
-			done = done || (p.Status == "completed" && p.Subject.Reference.Equal(patient))
+			done = done || (p.Status == "completed" && phi.Equal(p.Subject.Reference, patient))
 		}
 		switch {
 		case done:

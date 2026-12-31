@@ -1,0 +1,31 @@
+cmd/seed/main.go:148:54: PHI010 []byte passed to fmt.Errorf: raw bytes, such as an upstream response body, can carry PHI. Report the status code or a constant instead
+internal/fhir/client.go:97:64: PHI009 non-constant string passed to fmt.Errorf in an ingestion package: ingestion code holds raw input as plain values before sealing it, so this may be PHI. Use a constant message, numbers, %T, a sentinel error, or (*url.Error).Err
+internal/fhir/client.go:101:50: PHI009 non-constant string passed to fmt.Errorf in an ingestion package: ingestion code holds raw input as plain values before sealing it, so this may be PHI. Use a constant message, numbers, %T, a sentinel error, or (*url.Error).Err
+internal/fhir/client.go:101:64: PHI009 error value of type error passed to fmt.Errorf in an ingestion package: errors from parsers, decoders and clients can quote their input (strconv, encoding/json, *url.Error). Use a constant message, numbers, %T, a sentinel error, or (*url.Error).Err
+internal/fhir/client.go:109:64: PHI009 non-constant string passed to fmt.Errorf in an ingestion package: ingestion code holds raw input as plain values before sealing it, so this may be PHI. Use a constant message, numbers, %T, a sentinel error, or (*url.Error).Err
+internal/fhir/client.go:116:67: PHI009 non-constant string passed to fmt.Errorf in an ingestion package: ingestion code holds raw input as plain values before sealing it, so this may be PHI. Use a constant message, numbers, %T, a sentinel error, or (*url.Error).Err
+internal/journey/journey.go:188:75: PHI001 fhir.Appointment (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:57:74: PHI001 *fhir.Snapshot (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:59:15: PHI001 fhir.Snapshot (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:59:56: PHI001 func(s *fhir.Snapshot) (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:69:20: PHI001 fhir.Appointment (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:70:18: PHI001 fhir.Appointment (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:71:19: PHI001 fhir.Appointment (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:72:21: PHI001 fhir.Appointment (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:73:19: PHI001 fhir.Appointment (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:74:24: PHI001 fhir.Snapshot (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:74:28: PHI001 fhir.Appointment (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:74:58: PHI001 func(s *fhir.Snapshot) (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:79:31: PHI001 fhir.Snapshot (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:79:68: PHI001 func(s *fhir.Snapshot) (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:82:25: PHI001 fhir.Snapshot (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:82:62: PHI001 func(s *fhir.Snapshot) (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:85:37: PHI001 fhir.Snapshot (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:85:74: PHI001 func(s *fhir.Snapshot) (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:93:27: PHI001 fhir.Snapshot (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:93:68: PHI001 func(s *fhir.Snapshot) (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:98:41: PHI001 fhir.Snapshot (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:98:61: PHI001 func(s *fhir.Snapshot) (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:101:39: PHI001 fhir.Snapshot (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:101:62: PHI001 func(s *fhir.Snapshot) (contains phi.Sensitive) passed to (function value): callee unknown at compile time, so flow cannot be verified
+internal/journey/journey_test.go:124:40: PHI001 []journey.Journey (contains phi.Sensitive) passed to untrusted (*testing.common).Fatalf. PHI may only leave via sinklib

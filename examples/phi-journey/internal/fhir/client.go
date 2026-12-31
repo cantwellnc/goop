@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"goop/trusted/phi"
 )
 
 const (
@@ -52,19 +54,19 @@ func NewClient(baseURL, token string, allowInsecure bool) (*Client, error) {
 func (c *Client) Fetch(ctx context.Context) (Snapshot, error) {
 	var s Snapshot
 	var err error
-	if s.Appointments, err = search[Appointment](ctx, c, "Appointment", "status,start,basedOn,participant"); err != nil {
+	if s.Appointments, err = search(ctx, c, "Appointment", "status,start,basedOn,participant", patientActors); err != nil {
 		return Snapshot{}, err
 	}
-	if s.Encounters, err = search[Encounter](ctx, c, "Encounter", "status,subject,appointment"); err != nil {
+	if s.Encounters, err = search[Encounter](ctx, c, "Encounter", "status,subject,appointment", nil); err != nil {
 		return Snapshot{}, err
 	}
-	if s.ServiceRequests, err = search[ServiceRequest](ctx, c, "ServiceRequest", "status,intent,category,subject,encounter"); err != nil {
+	if s.ServiceRequests, err = search[ServiceRequest](ctx, c, "ServiceRequest", "status,intent,category,subject,encounter", nil); err != nil {
 		return Snapshot{}, err
 	}
-	if s.DiagnosticReports, err = search[DiagnosticReport](ctx, c, "DiagnosticReport", "status,code,subject,basedOn"); err != nil {
+	if s.DiagnosticReports, err = search[DiagnosticReport](ctx, c, "DiagnosticReport", "status,code,subject,basedOn", nil); err != nil {
 		return Snapshot{}, err
 	}
-	if s.Procedures, err = search[Procedure](ctx, c, "Procedure", "status,subject,basedOn"); err != nil {
+	if s.Procedures, err = search[Procedure](ctx, c, "Procedure", "status,subject,basedOn", nil); err != nil {
 		return Snapshot{}, err
 	}
 	return s, nil
@@ -81,7 +83,9 @@ type bundle struct {
 	} `json:"entry"`
 }
 
-func search[T any](ctx context.Context, c *Client, resourceType, elements string) ([]T, error) {
+// search decodes each resource with phi.DecodeJSON, which seals its patient
+// references. fix, if set, then sees the resource and its JSON.
+func search[T any](ctx context.Context, c *Client, resourceType, elements string, fix func(*T, json.RawMessage)) ([]T, error) {
 	first := *c.base
 	first.Path += "/" + resourceType
 	first.RawQuery = url.Values{"_count": {pageSize}, "_elements": {elements}}.Encode()
@@ -108,8 +112,11 @@ func search[T any](ctx context.Context, c *Client, resourceType, elements string
 				continue
 			}
 			var r T
-			if err := json.Unmarshal(e.Resource, &r); err != nil {
+			if err := phi.DecodeJSON(e.Resource, &r); err != nil {
 				return nil, fmt.Errorf("fhir: %s search: malformed resource", resourceType)
+			}
+			if fix != nil {
+				fix(&r, e.Resource)
 			}
 			out = append(out, r)
 		}
@@ -121,6 +128,29 @@ func search[T any](ctx context.Context, c *Client, resourceType, elements string
 		}
 	}
 	return out, nil
+}
+
+// patientActors keeps the actor of each participant that is a patient and zeroes
+// the rest (practitioners, locations), which DecodeJSON sealed alike: once
+// sealed, a reference's type cannot be read. If the participants cannot be
+// matched up, none is kept, so the appointment has no patient and is skipped.
+func patientActors(a *Appointment, raw json.RawMessage) {
+	var plain struct {
+		Participant []struct {
+			Actor struct {
+				Reference string `json:"reference"`
+			} `json:"actor"`
+		} `json:"participant"`
+	}
+	if json.Unmarshal(raw, &plain) != nil || len(plain.Participant) != len(a.Participant) {
+		a.Participant = nil
+		return
+	}
+	for i, p := range plain.Participant {
+		if id, ok := strings.CutPrefix(p.Actor.Reference, "Patient/"); !ok || id == "" {
+			a.Participant[i].Actor = PatientRef{}
+		}
+	}
 }
 
 func (c *Client) get(ctx context.Context, target string) (*bundle, error) {

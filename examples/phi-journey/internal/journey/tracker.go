@@ -4,6 +4,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"goop/trusted/phi"
 )
 
 // Transition is a stage change observed between two polls.
@@ -39,7 +41,7 @@ func (t *Tracker) Update(journeys []Journey, at time.Time) []Record {
 	for _, j := range journeys {
 		old, ok := t.records[j.ID]
 		// An ID reused for a different patient must not inherit history.
-		if ok && !old.Patient.Equal(j.Patient) {
+		if ok && !phi.Equal(old.Patient, j.Patient) {
 			old, ok = Record{}, false
 		}
 		r := Record{Journey: j, History: old.History}

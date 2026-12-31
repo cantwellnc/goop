@@ -5,13 +5,17 @@ import (
 	"time"
 
 	"github.com/cantwellnc/goop/examples/phi-journey/internal/fhir"
-	"github.com/cantwellnc/goop/examples/phi-journey/internal/phi"
+	"goop/trusted/phi"
 )
 
-func ref(s string) fhir.Reference { return fhir.Reference{Reference: phi.New(s)} }
+func ref(s string) fhir.Reference { return fhir.Reference{Reference: s} }
+
+func pat(s string) fhir.PatientRef {
+	return fhir.PatientRef{Reference: phi.New(s, "", phi.AllowOnly(phi.SinkAPIResponse))}
+}
 
 func appt(id, status, patient string, basedOn ...string) fhir.Appointment {
-	a := fhir.Appointment{ID: id, Status: status, Participant: []fhir.Participant{{Actor: ref("Patient/" + patient)}}}
+	a := fhir.Appointment{ID: id, Status: status, Participant: []fhir.Participant{{Actor: pat("Patient/" + patient)}}}
 	for _, o := range basedOn {
 		a.BasedOn = append(a.BasedOn, ref("ServiceRequest/"+o))
 	}
@@ -19,17 +23,17 @@ func appt(id, status, patient string, basedOn ...string) fhir.Appointment {
 }
 
 func encounter(id, status, patient, appointment string) fhir.Encounter {
-	return fhir.Encounter{ID: id, Status: status, Subject: ref("Patient/" + patient),
+	return fhir.Encounter{ID: id, Status: status, Subject: pat("Patient/" + patient),
 		Appointment: []fhir.Reference{ref("Appointment/" + appointment)}}
 }
 
 func order(id, code, patient, enc string) fhir.ServiceRequest {
-	return fhir.ServiceRequest{ID: id, Status: "active", Subject: ref("Patient/" + patient), Encounter: ref("Encounter/" + enc),
+	return fhir.ServiceRequest{ID: id, Status: "active", Subject: pat("Patient/" + patient), Encounter: ref("Encounter/" + enc),
 		Category: []fhir.CodeableConcept{{Coding: []fhir.Coding{{Code: code}}}}}
 }
 
 func report(id, status, patient, ord string) fhir.DiagnosticReport {
-	return fhir.DiagnosticReport{ID: id, Status: status, Subject: ref("Patient/" + patient),
+	return fhir.DiagnosticReport{ID: id, Status: status, Subject: pat("Patient/" + patient),
 		BasedOn: []fhir.Reference{ref("ServiceRequest/" + ord)}}
 }
 
@@ -87,7 +91,7 @@ func TestStages(t *testing.T) {
 		{"follow-up attended", followUp("fulfilled"), Completed},
 		{"procedure not booked", visit(order("o1", surgery, "p1", "e1")), FollowUpNeeded},
 		{"procedure done", with(visit(order("o1", surgery, "p1", "e1")), func(s *fhir.Snapshot) {
-			s.Procedures = []fhir.Procedure{{ID: "x1", Status: "completed", Subject: ref("Patient/p1"),
+			s.Procedures = []fhir.Procedure{{ID: "x1", Status: "completed", Subject: pat("Patient/p1"),
 				BasedOn: []fhir.Reference{ref("ServiceRequest/o1")}}}
 		}), Completed},
 		{"unclassified order", visit(order("o1", "0000", "p1", "e1")), FollowUpNeeded},

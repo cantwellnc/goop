@@ -6,16 +6,24 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/cantwellnc/goop/examples/phi-journey/internal/audit"
 	"github.com/cantwellnc/goop/examples/phi-journey/internal/journey"
-	"github.com/cantwellnc/goop/examples/phi-journey/internal/phi"
+	"goop/trusted/phi"
 )
 
 const token = "test-token-0123456789"
+
+func TestMain(m *testing.M) {
+	if err := phi.SetPseudonymKey([]byte("test-key-0123456789abcdef0123456789")); err != nil {
+		panic(err)
+	}
+	os.Exit(m.Run())
+}
 
 type broken struct{}
 
@@ -24,8 +32,8 @@ func (broken) Write([]byte) (int, error) { return 0, errors.New("disk full") }
 func call(t *testing.T, auditTo io.Writer, path, bearer string) *httptest.ResponseRecorder {
 	t.Helper()
 	tr := journey.NewTracker()
-	tr.Update([]journey.Journey{{ID: "a1", Patient: phi.New("Patient/jane-doe"), Stage: journey.Scheduled}}, time.Now())
-	h, err := (&Server{Tracker: tr, Audit: audit.New(auditTo), Pseudonyms: phi.NewPseudonymizer([]byte("k")),
+	tr.Update([]journey.Journey{{ID: "a1", Patient: phi.New("Patient/jane-doe", "", phi.AllowOnly(phi.SinkAPIResponse)), Stage: journey.Scheduled}}, time.Now())
+	h, err := (&Server{Tracker: tr, Audit: audit.New(auditTo),
 		StaleAfter: time.Minute}).Handler(token)
 	if err != nil {
 		t.Fatal(err)

@@ -4,7 +4,6 @@ package api
 import (
 	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -12,7 +11,8 @@ import (
 
 	"github.com/cantwellnc/goop/examples/phi-journey/internal/audit"
 	"github.com/cantwellnc/goop/examples/phi-journey/internal/journey"
-	"github.com/cantwellnc/goop/examples/phi-journey/internal/phi"
+	"goop/trusted/phi"
+	"goop/trusted/sinklib"
 )
 
 const minTokenLength = 16
@@ -21,17 +21,7 @@ const minTokenLength = 16
 type Server struct {
 	Tracker    *journey.Tracker
 	Audit      *audit.Logger
-	Pseudonyms *phi.Pseudonymizer
 	StaleAfter time.Duration // health fails if no poll succeeds for this long
-}
-
-type view struct {
-	ID           string               `json:"id"`
-	Patient      string               `json:"patient"`
-	Stage        journey.Stage        `json:"stage"`
-	Appointments []string             `json:"appointments"`
-	Actions      []journey.Action     `json:"actions"`
-	History      []journey.Transition `json:"history"`
 }
 
 // Handler returns the routes. token is the bearer token clients must present.
@@ -72,11 +62,11 @@ func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 	records := s.Tracker.List(journey.Stage(r.URL.Query().Get("stage")))
-	views := make([]view, len(records))
+	views := make([]sinklib.JSONValue, len(records))
 	for i, rec := range records {
 		views[i] = toView(rec)
 	}
-	s.release(w, "journey.list", records, views)
+	s.release(w, "journey.list", records, sinklib.ValArr(views...))
 }
 
 func (s *Server) get(w http.ResponseWriter, r *http.Request) {
@@ -88,18 +78,43 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request) {
 	s.release(w, "journey.read", []journey.Record{rec}, toView(rec))
 }
 
-// toView is where patient references deliberately leave the service.
-func toView(r journey.Record) view {
-	return view{ID: r.ID, Patient: r.Patient.Reveal(), Stage: r.Stage,
-		Appointments: r.Appointments, Actions: r.Actions, History: r.History}
+// toView is where patient references deliberately leave the service: their
+// policy admits phi.SinkAPIResponse.
+func toView(r journey.Record) sinklib.JSONValue {
+	actions := make([]sinklib.JSONValue, len(r.Actions))
+	for i, a := range r.Actions {
+		actions[i] = sinklib.ValObj(sinklib.JSONStr("kind", string(a.Kind)), sinklib.JSONStr("ref", a.Ref))
+	}
+	history := make([]sinklib.JSONValue, len(r.History))
+	for i, h := range r.History {
+		var fs []sinklib.JSONField
+		if h.From != "" { // omitempty
+			fs = append(fs, sinklib.JSONStr("from", string(h.From)))
+		}
+		fs = append(fs, sinklib.JSONStr("to", string(h.To)), sinklib.JSONStr("observed_at", h.At.Format(time.RFC3339Nano)))
+		history[i] = sinklib.ValObj(fs...)
+	}
+	return sinklib.ValObj(
+		sinklib.JSONStr("id", r.ID),
+		sinklib.JSONPHI("patient", r.Patient),
+		sinklib.JSONStr("stage", string(r.Stage)),
+		sinklib.JSONVal("appointments", sinklib.ValStrs(r.Appointments...)),
+		sinklib.JSONVal("actions", sinklib.ValArr(actions...)),
+		sinklib.JSONVal("history", sinklib.ValArr(history...)),
+	)
 }
 
 // release audits the access before writing any PHI, and fails closed.
-func (s *Server) release(w http.ResponseWriter, action string, records []journey.Record, body any) {
+func (s *Server) release(w http.ResponseWriter, action string, records []journey.Record, body sinklib.JSONValue) {
 	seen := map[string]bool{}
 	var patients []string
 	for _, r := range records {
-		if t := s.Pseudonyms.Token(r.Patient.Reveal()); !seen[t] {
+		t, err := phi.Pseudonym(r.Patient)
+		if err != nil {
+			http.Error(w, "audit unavailable", http.StatusInternalServerError)
+			return
+		}
+		if !seen[t] {
 			seen[t] = true
 			patients = append(patients, t)
 		}
@@ -110,6 +125,5 @@ func (s *Server) release(w http.ResponseWriter, action string, records []journey
 		http.Error(w, "audit unavailable", http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(body)
+	_, _ = sinklib.WriteJSONValue(w, http.StatusOK, body)
 }
