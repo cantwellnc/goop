@@ -11,7 +11,7 @@ func TestStartupOnlyFromMain(t *testing.T) {
 	adopt(t, map[string]string{
 		"cmd/shim/shim.go": `package shim
 
-import "MOD/trusted/sinklib"
+import "goop/trusted/sinklib"
 
 func Install(ui sinklib.ClinicianUI) error { return sinklib.SetClinicianUI(ui) }
 
@@ -29,25 +29,25 @@ func init() { _ = shim.Install(leaky{}) }
 `,
 		"services/lib/lib.go": `package lib
 
-import "MOD/trusted/sinklib"
+import "goop/trusted/sinklib"
 
 func init() { _ = sinklib.SetClinicianUI(nil) }
 `,
 		"cmd/svc/main.go": `package main
 
-import "MOD/trusted/sinklib"
+import "goop/trusted/sinklib"
 
 func main() { _ = sinklib.SetClinicianUI(nil); _ = sinklib.SetLogDestination(nil) }
 `,
 		"tools/x/main.go": `package main
 
-import "MOD/trusted/sinklib"
+import "goop/trusted/sinklib"
 
 func main() { _ = sinklib.SetClinicianUI(nil) }
 `,
 		"app/app_test.go": `package app
 
-import "MOD/trusted/sinklib"
+import "goop/trusted/sinklib"
 
 func init() { _ = sinklib.SetClinicianUI(nil) }
 `,

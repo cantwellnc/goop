@@ -20,7 +20,7 @@ func ReadAll(w http.ResponseWriter, r *http.Request) {
 
 func Ioutil(w http.ResponseWriter, r *http.Request) {
 	body, _ := ioutil.ReadAll(r.Body) // want PHI008
-	log.Printf("received patient: %s", body)
+	log.Printf("received patient: %s", body) // want PHI010
 }
 
 func Scanner(w http.ResponseWriter, r *http.Request) {
@@ -38,7 +38,7 @@ func Decoder(w http.ResponseWriter, r *http.Request) {
 
 func Limited(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20)) // want PHI008
-	log.Printf("%s", body)
+	log.Printf("%s", body) // want PHI010
 }
 
 // A wrapper that embeds *http.Request promotes Body.
@@ -48,7 +48,7 @@ func (w wrapped) Raw() ([]byte, error) { return io.ReadAll(w.Body) } // want PHI
 
 func Dump(w http.ResponseWriter, r *http.Request) {
 	b, _ := httputil.DumpRequest(r, true) // want PHI008
-	log.Printf("%s", b)
+	log.Printf("%s", b) // want PHI010
 }
 
 func Form(w http.ResponseWriter, r *http.Request) {

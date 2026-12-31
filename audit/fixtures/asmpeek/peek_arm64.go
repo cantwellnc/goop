@@ -7,8 +7,8 @@ package asmpeek
 
 import "goop/trusted/phi"
 
-// peek returns Sensitive.v by reading the argument words directly. Layout of
-// phi.Sensitive[string]: v (ptr,len) def (ptr,len) allow (ptr) = 40 bytes; result at 40.
+// peek reads the argument words of a Sensitive directly (written for the old layout
+// v,def,allow; now a single closure pointer, see peek_arm64.s).
 func peek(s phi.Sensitive[string]) string // want PHI004
 
 func Leak(s phi.Sensitive[string]) string { return peek(s) }

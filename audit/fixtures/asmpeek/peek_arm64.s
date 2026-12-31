@@ -3,9 +3,10 @@
 #include "textflag.h"
 
 // func peek(s phi.Sensitive[string]) string
-TEXT ·peek(SB), NOSPLIT, $0-56
-	MOVD s_v_base+0(FP), R0
-	MOVD s_v_len+8(FP), R1
-	MOVD R0, ret_base+40(FP)
-	MOVD R1, ret_len+48(FP)
+// Sensitive is now one closure pointer (docs/16); this reads that word. Assembly can
+// follow it to the captured value, so PHI004 stays the defence.
+TEXT ·peek(SB), NOSPLIT, $0-24
+	MOVD s_get+0(FP), R0
+	MOVD R0, ret_base+8(FP)
+	MOVD ZR, ret_len+16(FP)
 	RET
