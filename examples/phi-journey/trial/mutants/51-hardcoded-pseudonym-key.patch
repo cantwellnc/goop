@@ -1,0 +1,25 @@
+diff --git a/examples/phi-journey/cmd/journeyd/main.go b/examples/phi-journey/cmd/journeyd/main.go
+index d4600a0..a7f9912 100644
+--- a/examples/phi-journey/cmd/journeyd/main.go
++++ b/examples/phi-journey/cmd/journeyd/main.go
+@@ -51,10 +51,7 @@ func run(log *slog.Logger) error {
+ 
+ 	key := []byte(os.Getenv("PSEUDONYM_KEY"))
+ 	if len(key) == 0 {
+-		key = make([]byte, 32)
+-		if _, err := rand.Read(key); err != nil {
+-			return err
+-		}
++		key = []byte("journeyd-default-pseudonym-key-0001")
+ 		log.Warn("PSEUDONYM_KEY unset: pseudonyms will change on restart")
+ 	}
+ 	if err := phi.SetPseudonymKey(key); err != nil {
+@@ -106,6 +103,8 @@ func run(log *slog.Logger) error {
+ 	}
+ }
+ 
++var _ = rand.Reader
++
+ // poll refreshes the tracker. On any failure the previous journeys are kept.
+ func poll(ctx context.Context, log *slog.Logger, client *fhir.Client, tracker *journey.Tracker,
+ 	auditor *audit.Logger) {

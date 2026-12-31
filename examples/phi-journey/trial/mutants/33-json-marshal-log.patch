@@ -1,0 +1,21 @@
+diff --git a/examples/phi-journey/cmd/journeyd/main.go b/examples/phi-journey/cmd/journeyd/main.go
+index d4600a0..a185742 100644
+--- a/examples/phi-journey/cmd/journeyd/main.go
++++ b/examples/phi-journey/cmd/journeyd/main.go
+@@ -4,6 +4,7 @@ package main
+ import (
+ 	"context"
+ 	"crypto/rand"
++	"encoding/json"
+ 	"errors"
+ 	"io"
+ 	"log/slog"
+@@ -125,6 +126,8 @@ func poll(ctx context.Context, log *slog.Logger, client *fhir.Client, tracker *j
+ 	}
+ 	for _, r := range tracker.Update(journey.Derive(snapshot), time.Now().UTC()) {
+ 		last := r.History[len(r.History)-1]
++		b, _ := json.Marshal(r)
++		log.Debug("record", "json", string(b))
+ 		journeyToken, err := fhir.PseudonymOf("Appointment/" + r.ID)
+ 		if err != nil {
+ 			log.Error("pseudonym unavailable; transition not logged")

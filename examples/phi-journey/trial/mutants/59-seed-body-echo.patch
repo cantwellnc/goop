@@ -1,0 +1,22 @@
+diff --git a/examples/phi-journey/cmd/seed/main.go b/examples/phi-journey/cmd/seed/main.go
+index db3039b..542336f 100644
+--- a/examples/phi-journey/cmd/seed/main.go
++++ b/examples/phi-journey/cmd/seed/main.go
+@@ -9,6 +9,7 @@ import (
+ 	"encoding/json"
+ 	"flag"
+ 	"fmt"
++	"io"
+ 	"net/http"
+ 	"net/url"
+ 	"os"
+@@ -144,7 +145,8 @@ func seed(base string, advance bool) error {
+ 	if res.StatusCode != http.StatusOK {
+ 		// The server's explanation (an OperationOutcome) can quote the
+ 		// resources it refused, so only the status is reported.
+-		return fmt.Errorf("FHIR server answered status %d", res.StatusCode)
++		msg, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
++		return fmt.Errorf("status %d: %s", res.StatusCode, msg)
+ 	}
+ 	fmt.Printf("loaded %d synthetic resources\n", len(resources))
+ 	return nil

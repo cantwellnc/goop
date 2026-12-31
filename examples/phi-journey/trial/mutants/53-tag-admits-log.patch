@@ -1,0 +1,33 @@
+diff --git a/examples/phi-journey/cmd/journeyd/main.go b/examples/phi-journey/cmd/journeyd/main.go
+index d4600a0..504b1fe 100644
+--- a/examples/phi-journey/cmd/journeyd/main.go
++++ b/examples/phi-journey/cmd/journeyd/main.go
+@@ -5,6 +5,7 @@ import (
+ 	"context"
+ 	"crypto/rand"
+ 	"errors"
++	"goop/trusted/sinklib"
+ 	"io"
+ 	"log/slog"
+ 	"net/http"
+@@ -125,6 +126,7 @@ func poll(ctx context.Context, log *slog.Logger, client *fhir.Client, tracker *j
+ 	}
+ 	for _, r := range tracker.Update(journey.Derive(snapshot), time.Now().UTC()) {
+ 		last := r.History[len(r.History)-1]
++		sinklib.Log("transition", sinklib.PHI("patient", r.Patient))
+ 		journeyToken, err := fhir.PseudonymOf("Appointment/" + r.ID)
+ 		if err != nil {
+ 			log.Error("pseudonym unavailable; transition not logged")
+diff --git a/examples/phi-journey/internal/fhir/types.go b/examples/phi-journey/internal/fhir/types.go
+index b42c118..146d64c 100644
+--- a/examples/phi-journey/internal/fhir/types.go
++++ b/examples/phi-journey/internal/fhir/types.go
+@@ -18,7 +18,7 @@ type Reference struct {
+ // returned by the API to its authenticated callers): TestPatientTagIsServed
+ // keeps the two in step.
+ type PatientRef struct {
+-	Reference phi.Sensitive[string] `json:"reference" phi:"clinician-ui,database,api-response"`
++	Reference phi.Sensitive[string] `json:"reference" phi:"log,clinician-ui,database,api-response"`
+ }
+ 
+ // Coding is a code from a code system.

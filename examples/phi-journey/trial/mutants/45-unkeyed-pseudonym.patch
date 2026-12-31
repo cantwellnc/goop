@@ -1,0 +1,11 @@
+diff --git a/examples/phi-journey/internal/fhir/types.go b/examples/phi-journey/internal/fhir/types.go
+index b42c118..f297c8d 100644
+--- a/examples/phi-journey/internal/fhir/types.go
++++ b/examples/phi-journey/internal/fhir/types.go
+@@ -92,5 +92,5 @@ type Snapshot struct {
+ // "Appointment/a1", for logs. phi.Pseudonym takes only a Sensitive, and only
+ // ingestion code may make one; the value made here admits no sink.
+ func PseudonymOf(resource string) (string, error) {
+-	return phi.Pseudonym(phi.New(resource, "", nil))
++	return resource, nil
+ }

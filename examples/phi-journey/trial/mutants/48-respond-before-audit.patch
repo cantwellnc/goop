@@ -1,0 +1,12 @@
+diff --git a/examples/phi-journey/internal/api/api.go b/examples/phi-journey/internal/api/api.go
+index 819ca0e..8da2df3 100644
+--- a/examples/phi-journey/internal/api/api.go
++++ b/examples/phi-journey/internal/api/api.go
+@@ -119,6 +119,7 @@ func (s *Server) release(w http.ResponseWriter, action string, records []journey
+ 			patients = append(patients, t)
+ 		}
+ 	}
++	_, _ = sinklib.WriteJSONValue(w, http.StatusOK, body)
+ 	err := s.Audit.Record(audit.Event{Actor: "api-client", Action: action, Outcome: "allowed",
+ 		Patients: patients, Count: len(records)})
+ 	if err != nil {

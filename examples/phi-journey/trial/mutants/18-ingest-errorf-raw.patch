@@ -1,0 +1,13 @@
+diff --git a/examples/phi-journey/internal/fhir/client.go b/examples/phi-journey/internal/fhir/client.go
+index be02a7d..abc6b86 100644
+--- a/examples/phi-journey/internal/fhir/client.go
++++ b/examples/phi-journey/internal/fhir/client.go
+@@ -137,7 +137,7 @@ func search[T any](ctx context.Context, c *Client, resourceType, elements string
+ 			}
+ 			var r T
+ 			if err := phi.DecodeJSON(e.Resource, &r); err != nil {
+-				return nil, &SearchError{Resource: resourceType, Problem: "malformed resource"}
++				return nil, fmt.Errorf("fhir: %s: malformed resource %s", resourceType, e.Resource)
+ 			}
+ 			if fix != nil {
+ 				fix(&r, e.Resource)

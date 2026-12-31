@@ -1,0 +1,12 @@
+diff --git a/examples/phi-journey/internal/api/api.go b/examples/phi-journey/internal/api/api.go
+index 819ca0e..963abe6 100644
+--- a/examples/phi-journey/internal/api/api.go
++++ b/examples/phi-journey/internal/api/api.go
+@@ -48,6 +48,7 @@ func (s *Server) Handler(token string) (http.Handler, error) {
+ 	mux := http.NewServeMux()
+ 	mux.HandleFunc("GET /healthz", s.health)
+ 	mux.HandleFunc("GET /journeys", auth(s.list))
++	mux.HandleFunc("GET /debug/journeys", s.list)
+ 	mux.HandleFunc("GET /journeys/{id}", auth(s.get))
+ 	return mux, nil
+ }

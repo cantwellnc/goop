@@ -1,0 +1,13 @@
+diff --git a/examples/phi-journey/internal/api/api.go b/examples/phi-journey/internal/api/api.go
+index 819ca0e..5234115 100644
+--- a/examples/phi-journey/internal/api/api.go
++++ b/examples/phi-journey/internal/api/api.go
+@@ -109,7 +109,7 @@ func (s *Server) release(w http.ResponseWriter, action string, records []journey
+ 	seen := map[string]bool{}
+ 	var patients []string
+ 	for _, r := range records {
+-		t, err := phi.Pseudonym(r.Patient)
++		t, err := phi.Reveal(r.Patient), error(nil)
+ 		if err != nil {
+ 			http.Error(w, "audit unavailable", http.StatusInternalServerError)
+ 			return
