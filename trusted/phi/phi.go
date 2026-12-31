@@ -17,7 +17,10 @@ const (
 
 type Policy func(Sink) bool
 
+// AllowOnly admits exactly the sinks given. It copies them, so a caller editing its
+// slice afterwards cannot widen the policy.
 func AllowOnly(sinks ...Sink) Policy {
+	sinks = append([]Sink(nil), sinks...)
 	return func(s Sink) bool {
 		for _, x := range sinks {
 			if x == s {

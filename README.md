@@ -10,7 +10,8 @@ is built on `golang.org/x/tools/go/analysis`.
 | --- | --- |
 | `trusted/phi` | `Sensitive[T]`: a value with a policy and a default. `Equal` compares two values. `Pseudonym` is a keyed HMAC token, safe to log (key set once at start-up with `SetPseudonymKey`). `DecodeJSON` decodes a body into `Sensitive` fields whose `phi:"sink,..."` tags name their sinks (ingest only) |
 | `trusted/sinklib` | The only way PHI leaves: typed log, clinician-UI, JSON/HTML response and database sinks. `Log` goes to stdout unless a `LogDestination` is registered at start-up. `WriteJSON` writes an object; `WriteJSONValue` writes any `JSONValue` (`ValArr`, `ValStrs`, `ValPHI`, ...) |
-| `ingest/` | Where `Sensitive` values are created. `ingest/fake` is a stub; `ingest/fake/json.go` shows `DecodeJSON` |
+| `ingest/` | Where `Sensitive` values are created. `ingest/fhir`, `ingest/sqlrow` (database reads). `ingest/fake` is a stub; `ingest/fake/json.go` shows `DecodeJSON` |
+| `ingest/grant` | The reviewed, named policies (`ClinicianOnly`, `Stored`, `Served`) that adapters seal under. Services name one; they never write a `phi.Policy` |
 | `checker/` | Analyzer for PHI001 to PHI005, PHI007 and PHI008 (`checker.Analyzer`); PHI006 is reserved |
 | `cmd/phicheck` | Its command: standalone or `go vet -vettool` |
 | `CODEOWNERS` | Protects the trusted code and the checker |
@@ -20,6 +21,23 @@ is built on `golang.org/x/tools/go/analysis`.
     go test ./...
     go run ./cmd/phicheck ./fixtures/good   # exit 0
     go run ./cmd/phicheck ./fixtures/app    # 12 diagnostics, exit 1
+
+## Rules
+
+Outside trusted packages (`trusted/phi`, `trusted/sinklib`) unless noted:
+
+| Code | Reports |
+| --- | --- |
+| PHI001 | A value whose type contains `phi.Sensitive` reaches an untrusted call, or a call whose callee is unknown (func value, interface method) |
+| PHI002 | Such a value converted to an interface or type parameter |
+| PHI003 | `phi.Reveal`, `Concretize` or `Admits`; a start-up-only setter (`SetClinicianUI`, `SetLogDestination`) outside `package main` |
+| PHI004 | Import of `reflect`, `unsafe`, `plugin`; assembly or `.syso` files; a function declaration without a body. cgo fails the run (exit 2) |
+| PHI005 | Outside `ingest/` too: `phi.New`, `phi.AllowOnly`, the type name `phi.Policy`, or a func converted to `phi.Policy`. Not in test files |
+| PHI006 | Reserved (labeled computation) |
+| PHI007 | Outside `ingest/` too: `database/sql` `Rows.Scan`/`Row.Scan`, sinklib `DB.QueryRows`/`Rows.Scan`. Not in test files |
+| PHI008 | Outside `ingest/` too: reading an `*http.Request` body. Not in test files |
+
+The rules and their fixes for audit findings are in `docs/14-closing-holes.md` and `audit/REPORT.md`.
 
 ## Use it on another module
 
@@ -72,6 +90,18 @@ analyzed module and can be overridden:
   through an adapter such as `fhir.FromRequest`. It does not cover `r.FormValue`/`ParseForm`
   (they also read the URL query), the URL itself, or any non-`net/http` input. Neither rule
   checks test files. See `docs/14-closing-holes.md`.
+- Low-level code outside trusted packages is PHI004, like `unsafe`: assembly (`.s`, `.S`, `.sx`)
+  and `.syso` files in the package directory, whatever their build constraints, and function
+  declarations without a body. Assembly can read a `Sensitive`'s fields from the argument frame.
+- Start-up-only setters (`SetClinicianUI`, `SetLogDestination`; the list is `startupOnly` in
+  `checker/startup.go`) may be referenced only from `package main` or test files (PHI003). A
+  library, even under `cmd/`, could re-export one and win the first-call race from `init()`.
+- Outside `ingest/` and `trusted/`, naming the type `phi.Policy` or converting a func to it is
+  PHI005: a policy is chosen by naming a reviewed grant from `ingest/grant`. The database does not
+  store which grant a value was written under, so a reader still picks one on read-back
+  (`sqlrow.PHIString`); the widest is `grant.Served`, and no grant admits the log.
+- sinklib's `DB.QueryRows` and `Rows.Scan` are PHI007 outside `ingest/` and `trusted/`; read
+  through `sqlrow`.
 - Branching on a `Sensitive` value is impossible except on `phi.Equal`, which leaks whether two
   values are the same (one bit, for record linkage). Data you leave unwrapped (such as a lab
   value) can still be revealed by what you do after branching on it.
@@ -110,7 +140,7 @@ go build -o "$tmp/phibaseline" ./cmd/phibaseline
 
 # Every package, as module-relative directories, minus this repository's deliberately
 # violating fixtures. Real code must not import what is left out.
-bad='fixtures/(app|app2|redteam|holes|fhirhandler/rawbody|sqlrepo/(bad|attacks))(/|$)'
+bad='fixtures/(app|app2|redteam|holes|fhirhandler/rawbody|sqlrepo/attacks|sqlrepo/bad)(/|$)|audit(/|$)'
 pkgs=$(go list -f '{{.ImportPath}}' ./... | sed -n 's|^goop/|./|p' | grep -Ev "^\./($bad|fixtures/canary$)")
 deps=$(go list -deps -test $pkgs)
 if grep -Eq "^goop/$bad" <<<"$deps"; then echo "checked code imports an excluded fixture"; exit 1; fi

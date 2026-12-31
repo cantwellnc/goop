@@ -5,10 +5,14 @@
 //	PHI001 a value whose type contains phi.Sensitive reaches a non-trusted external call,
 //	       or a call whose callee is unknown (func value / interface method)
 //	PHI002 such a value is converted to an interface or type parameter (type erasure)
-//	PHI003 phi.Reveal / phi.Concretize used outside trusted packages
-//	PHI004 import of reflect, unsafe, plugin or cgo outside trusted packages
-//	PHI005 phi.New / phi.AllowOnly used outside ingestion and trusted packages
-//	PHI007 database/sql (*Rows).Scan / (*Row).Scan outside ingestion and trusted packages
+//	PHI003 phi.Reveal / phi.Concretize / phi.Admits used outside trusted packages, or a
+//	       start-up-only setter (startup.go) referenced outside package main
+//	PHI004 import of reflect, unsafe, plugin or cgo, assembly or .syso files, or a function
+//	       declaration without a body, outside trusted packages
+//	PHI005 phi.New / phi.AllowOnly, the type name phi.Policy, or a func converted to
+//	       phi.Policy, outside ingestion and trusted packages
+//	PHI007 database/sql (*Rows).Scan / (*Row).Scan, or sinklib DB.QueryRows / (*Rows).Scan,
+//	       outside ingestion and trusted packages
 //	PHI008 reading the body of an incoming *http.Request outside ingestion and trusted packages
 //
 // The trusted, ingestion and phi packages are found relative to the module being
@@ -162,6 +166,7 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 	}
 
+	c.lowLevel(pass.Files, append(append([]string{}, pass.OtherFiles...), pass.IgnoredFiles...))
 	c.check(path, pass.Files)
 	for _, d := range c.diags {
 		pass.Report(d)
@@ -191,8 +196,13 @@ func CheckDir(fset *token.FileSet, dir, path, module string) ([]analysis.Diagnos
 		return nil, err
 	}
 	groups := map[string][]*ast.File{}
+	var others []string
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") {
+		if e.IsDir() {
+			continue
+		}
+		if !strings.HasSuffix(e.Name(), ".go") {
+			others = append(others, e.Name())
 			continue
 		}
 		f, err := parser.ParseFile(fset, filepath.Join(dir, e.Name()), nil, parser.ParseComments)
@@ -232,6 +242,7 @@ func CheckDir(fset *token.FileSet, dir, path, module string) ([]analysis.Diagnos
 			return nil, typeErr
 		}
 		c := &checker{config: cfg, fset: fset, pkg: pkg, info: info}
+		c.lowLevel(files, others)
 		c.check(path, files)
 		all = append(all, c.diags...)
 	}

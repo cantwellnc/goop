@@ -6,7 +6,8 @@
 // This is a trusted package (see CODEOWNERS and docs/12-fhir-ingestion.md). Three
 // rules hold for every change to it:
 //
-//  1. phi.New is called in exactly one place, seal, with a policy from the table.
+//  1. phi.New is called in exactly one place, seal, with a reviewed grant
+//     (ingest/grant) chosen through Options.Grant.
 //  2. No error leaves the package unless it is an *Error built from constants.
 //     Errors from encoding/json, time, mime or the reader are dropped, never
 //     wrapped or formatted, because they quote the input.
@@ -23,6 +24,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"goop/ingest/grant"
 	"goop/trusted/phi"
 )
 
@@ -39,6 +41,21 @@ type Options struct {
 	// MaxBytes bounds the input. Zero means DefaultMaxBytes. Values above
 	// 8 MiB are clamped: a Patient resource has no business being larger.
 	MaxBytes int
+
+	// Grant is the reviewed policy (ingest/grant) every PHI field is sealed
+	// under. Zero means grant.ClinicianOnly: shown to clinicians and nowhere else.
+	// A service that keeps the record chooses grant.Stored, one that also returns
+	// it from its API grant.Served. An unknown Grant fails the read
+	// (ReasonOption). All fields share one grant, so swapping fields between
+	// values of one Patient cannot widen anything.
+	Grant grant.Grant
+}
+
+func (o Options) grant() (grant.Grant, bool) {
+	if o.Grant == 0 {
+		return grant.ClinicianOnly, true
+	}
+	return o.Grant, o.Grant.Valid()
 }
 
 func (o Options) limit() int {
@@ -57,7 +74,7 @@ func (o Options) limit() int {
 // Kind), which can only hold values from a fixed list in this package.
 type Patient struct {
 	ID          string // logical id; letters, digits, '-' and '.', 1 to 64 characters
-	Ward        string // letters, digits, space, '.', '-', '_', 1 to 32 characters
+	Ward        string // letters, digits, '.', '-', 1 to 16 characters: no space, so no "Jane Doe"
 	Names       []HumanName
 	Identifiers []Identifier
 	BirthDate   phi.Sensitive[string] // YYYY, YYYY-MM or YYYY-MM-DD, validated
@@ -123,11 +140,16 @@ func Read(r io.Reader, opts Options) (p Patient, err error) {
 	if r == nil {
 		return Patient{}, fail(ReasonRead, "", -1)
 	}
+	g, ok := opts.grant()
+	if !ok {
+		return Patient{}, fail(ReasonOption, "", -1)
+	}
 	root, e := parse(r, opts.limit())
 	if e != nil {
 		return Patient{}, e
 	}
-	p, e = mapPatient(root)
+	m := mapper{g}
+	p, e = m.mapPatient(root)
 	if e != nil {
 		return Patient{}, e
 	}
@@ -166,26 +188,19 @@ const (
 
 const withheld = "[withheld]"
 
-// policies is the whole policy table. Every PHI field is sealed under exactly
-// one kind. See docs/12-fhir-ingestion.md for the reasons. A field that must be
-// visible to another sink needs a line here and a CODEOWNERS review.
-var policies = map[kind][]phi.Sink{
-	kName:       {phi.SinkClinicianUI},
-	kIdentifier: {phi.SinkClinicianUI},
-	kBirthDate:  {phi.SinkClinicianUI},
-	kTelecom:    {phi.SinkClinicianUI},
-	kAddress:    {phi.SinkClinicianUI},
+// mapper carries the grant of one read into every field it seals.
+type mapper struct{ g grant.Grant }
+
+// seal is the only call of phi.New in this package. Every PHI field, whatever
+// its kind, is sealed under the read's grant (Options.Grant), one of the reviewed
+// grants in ingest/grant. See docs/12-fhir-ingestion.md for the reasons. A field
+// that needs a different grant from the rest of the record needs a reviewed
+// change here. The kind is kept so that change is one line.
+func (m mapper) seal(_ kind, v string) phi.Sensitive[string] {
+	return phi.New(v, withheld, m.g.Policy())
 }
 
-// seal is the only call of phi.New in this package. An unknown kind gets an
-// empty policy (denies every sink).
-func seal(k kind, v string) phi.Sensitive[string] {
-	return phi.New(v, withheld, phi.AllowOnly(policies[k]...))
-}
-
-// ---- schema mapping ----
-
-func mapPatient(root *node) (Patient, *Error) {
+func (m mapper) mapPatient(root *node) (Patient, *Error) {
 	var p Patient
 	if root.kind != kObject {
 		return p, fail(ReasonType, "", root.off)
@@ -212,7 +227,7 @@ func mapPatient(root *node) (Patient, *Error) {
 		return Patient{}, e
 	}
 	if w, ok := root.obj["ward"]; ok {
-		if p.Ward, e = restricted(w, "ward", 32, func(r rune) bool { return alnum(r) || r == ' ' || r == '.' || r == '-' || r == '_' }); e != nil {
+		if p.Ward, e = restricted(w, "ward", 16, func(r rune) bool { return alnum(r) || r == '.' || r == '-' }); e != nil {
 			return Patient{}, e
 		}
 	}
@@ -224,32 +239,32 @@ func mapPatient(root *node) (Patient, *Error) {
 		if !validDate(s) {
 			return Patient{}, fail(ReasonValue, "birthDate", n.off)
 		}
-		p.BirthDate = seal(kBirthDate, s)
+		p.BirthDate = m.seal(kBirthDate, s)
 	}
 	if n, ok := root.obj["name"]; ok {
-		if p.Names, e = mapArray(n, "name", mapName); e != nil {
+		if p.Names, e = mapArray(n, "name", m.mapName); e != nil {
 			return Patient{}, e
 		}
 	}
 	if n, ok := root.obj["identifier"]; ok {
-		if p.Identifiers, e = mapArray(n, "identifier", mapIdentifier); e != nil {
+		if p.Identifiers, e = mapArray(n, "identifier", m.mapIdentifier); e != nil {
 			return Patient{}, e
 		}
 	}
 	if n, ok := root.obj["telecom"]; ok {
-		if p.Telecom, e = mapArray(n, "telecom", mapTelecom); e != nil {
+		if p.Telecom, e = mapArray(n, "telecom", m.mapTelecom); e != nil {
 			return Patient{}, e
 		}
 	}
 	if n, ok := root.obj["address"]; ok {
-		if p.Addresses, e = mapArray(n, "address", mapAddress); e != nil {
+		if p.Addresses, e = mapArray(n, "address", m.mapAddress); e != nil {
 			return Patient{}, e
 		}
 	}
 	return p, nil
 }
 
-func mapName(n *node, path string) (HumanName, *Error) {
+func (m mapper) mapName(n *node, path string) (HumanName, *Error) {
 	var h HumanName
 	if e := onlyKeys(n, path, "use", "family", "given", "text"); e != nil {
 		return h, e
@@ -258,10 +273,10 @@ func mapName(n *node, path string) (HumanName, *Error) {
 	if h.Use, e = enum(n, path, "use", nameUse); e != nil {
 		return HumanName{}, e
 	}
-	if h.Family, e = sealedField(n, path, "family", kName); e != nil {
+	if h.Family, e = m.sealedField(n, path, "family", kName); e != nil {
 		return HumanName{}, e
 	}
-	if h.Text, e = sealedField(n, path, "text", kName); e != nil {
+	if h.Text, e = m.sealedField(n, path, "text", kName); e != nil {
 		return HumanName{}, e
 	}
 	if g, ok := n.obj["given"]; ok {
@@ -270,7 +285,7 @@ func mapName(n *node, path string) (HumanName, *Error) {
 			if e != nil {
 				return phi.Sensitive[string]{}, e
 			}
-			return seal(kName, s), nil
+			return m.seal(kName, s), nil
 		}); e != nil {
 			return HumanName{}, e
 		}
@@ -278,7 +293,7 @@ func mapName(n *node, path string) (HumanName, *Error) {
 	return h, nil
 }
 
-func mapIdentifier(n *node, path string) (Identifier, *Error) {
+func (m mapper) mapIdentifier(n *node, path string) (Identifier, *Error) {
 	id := Identifier{Kind: KindOther}
 	if e := onlyKeys(n, path, "use", "type", "system", "value"); e != nil {
 		return id, e
@@ -295,7 +310,7 @@ func mapIdentifier(n *node, path string) (Identifier, *Error) {
 	if e != nil {
 		return Identifier{}, e
 	}
-	id.Value = seal(kIdentifier, s)
+	id.Value = m.seal(kIdentifier, s)
 	// system is validated as a string and dropped: it is a URI chosen by the
 	// sender and is not needed to tell an MRN from other identifiers here.
 	if sn, ok := n.obj["system"]; ok {
@@ -304,14 +319,14 @@ func mapIdentifier(n *node, path string) (Identifier, *Error) {
 		}
 	}
 	if t, ok := n.obj["type"]; ok {
-		if id.Kind, e = mapIdentifierType(t, path+".type"); e != nil {
+		if id.Kind, e = m.mapIdentifierType(t, path+".type"); e != nil {
 			return Identifier{}, e
 		}
 	}
 	return id, nil
 }
 
-func mapIdentifierType(t *node, path string) (IdentifierKind, *Error) {
+func (m mapper) mapIdentifierType(t *node, path string) (IdentifierKind, *Error) {
 	if e := onlyKeys(t, path, "coding"); e != nil {
 		return "", e
 	}
@@ -345,7 +360,7 @@ func mapIdentifierType(t *node, path string) (IdentifierKind, *Error) {
 	return kindOut, e
 }
 
-func mapTelecom(n *node, path string) (ContactPoint, *Error) {
+func (m mapper) mapTelecom(n *node, path string) (ContactPoint, *Error) {
 	var c ContactPoint
 	if e := onlyKeys(n, path, "system", "use", "value"); e != nil {
 		return c, e
@@ -365,11 +380,11 @@ func mapTelecom(n *node, path string) (ContactPoint, *Error) {
 	if e != nil {
 		return ContactPoint{}, e
 	}
-	c.Value = seal(kTelecom, s)
+	c.Value = m.seal(kTelecom, s)
 	return c, nil
 }
 
-func mapAddress(n *node, path string) (Address, *Error) {
+func (m mapper) mapAddress(n *node, path string) (Address, *Error) {
 	var a Address
 	if e := onlyKeys(n, path, "use", "line", "city", "state", "postalCode", "country"); e != nil {
 		return a, e
@@ -384,7 +399,7 @@ func mapAddress(n *node, path string) (Address, *Error) {
 			if e != nil {
 				return phi.Sensitive[string]{}, e
 			}
-			return seal(kAddress, s), nil
+			return m.seal(kAddress, s), nil
 		}); e != nil {
 			return Address{}, e
 		}
@@ -393,7 +408,7 @@ func mapAddress(n *node, path string) (Address, *Error) {
 		key string
 		dst *phi.Sensitive[string]
 	}{{"city", &a.City}, {"state", &a.State}, {"postalCode", &a.PostalCode}, {"country", &a.Country}} {
-		if *f.dst, e = sealedField(n, path, f.key, kAddress); e != nil {
+		if *f.dst, e = m.sealedField(n, path, f.key, kAddress); e != nil {
 			return Address{}, e
 		}
 	}
@@ -490,7 +505,7 @@ func phiString(n *node, path string) (string, *Error) {
 	return s, nil
 }
 
-func sealedField(n *node, path, key string, k kind) (phi.Sensitive[string], *Error) {
+func (m mapper) sealedField(n *node, path, key string, k kind) (phi.Sensitive[string], *Error) {
 	c, ok := n.obj[key]
 	if !ok {
 		return phi.Sensitive[string]{}, nil
@@ -499,7 +514,7 @@ func sealedField(n *node, path, key string, k kind) (phi.Sensitive[string], *Err
 	if e != nil {
 		return phi.Sensitive[string]{}, e
 	}
-	return seal(k, s), nil
+	return m.seal(k, s), nil
 }
 
 func alnum(r rune) bool {

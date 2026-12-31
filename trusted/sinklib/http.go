@@ -2,6 +2,7 @@ package sinklib
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -415,13 +416,36 @@ func setHeaders(h http.Header, contentType string, n int) {
 	h.Del("ETag") // validators invite conditional requests and shared caches
 	h.Del("Last-Modified")
 	h.Del("Content-Encoding") // a body sent here is the bytes built here
+	// CDNs honour these over Cache-Control, so one set by earlier middleware could
+	// still get PHI cached at the edge (audit H1). Expires and Age are freshness
+	// for shared caches. CORS headers are left alone: see docs/11-http-sinks.md.
+	for _, k := range []string{"CDN-Cache-Control", "Cloudflare-CDN-Cache-Control", "Surrogate-Control", "Expires", "Age"} {
+		h.Del(k)
+	}
+}
+
+// ErrWrite is returned when the response writer fails. The writer's own error is
+// dropped, not wrapped: a wrapping writer (compression, tracing) may quote the
+// bytes it was given, which are the PHI body (audit H2). Well-known sentinels are
+// kept, so errors.Is(err, context.Canceled) and the like still work.
+var ErrWrite = errors.New("sinklib: write response failed (writer detail withheld)")
+
+var writeSentinels = []error{context.Canceled, context.DeadlineExceeded, http.ErrHandlerTimeout, http.ErrBodyNotAllowed, http.ErrHijacked}
+
+func writeFailure(err error) error {
+	for _, s := range writeSentinels {
+		if errors.Is(err, s) {
+			return fmt.Errorf("%w: %w", ErrWrite, s)
+		}
+	}
+	return ErrWrite
 }
 
 func send(w http.ResponseWriter, status int, contentType string, body []byte) error {
 	setHeaders(w.Header(), contentType, len(body))
 	w.WriteHeader(status)
 	if _, err := w.Write(body); err != nil {
-		return fmt.Errorf("sinklib: write response: %w", err)
+		return writeFailure(err)
 	}
 	return nil
 }

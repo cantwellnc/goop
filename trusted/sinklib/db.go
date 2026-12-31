@@ -76,7 +76,7 @@ func (e *DeniedError) Error() string {
 // argument is PHI the original error is dropped, not wrapped. Only well-known
 // sentinels survive, so errors.Is(err, context.Canceled) and the like still work.
 type DBError struct {
-	Op   string // "exec" or "query"
+	Op   string // "exec", "query", "scan", "iterate" or "close"
 	kind error  // a preserved sentinel, or nil
 }
 
@@ -194,11 +194,14 @@ func (d DB) Exec(ctx context.Context, query string, args ...Arg) (sql.Result, er
 }
 
 // QueryRows runs a statement that returns rows. It exists for ingestion adapters:
-// reading a PHI column goes through ingest/sqlrow, which wraps the rows and mints a
-// Sensitive value there. Application code should call sqlrow.Query, not this, because
-// a caller holding *sql.Rows can Scan any column into a plain string and the checker
-// cannot tell which columns hold PHI.
-func (d DB) QueryRows(ctx context.Context, query string, args ...Arg) (*sql.Rows, error) {
+// reading a PHI column goes through ingest/sqlrow, which mints a Sensitive value
+// there. phicheck reports QueryRows and Rows.Scan outside ingest and trusted
+// packages (PHI007), because a caller holding the rows can scan any column into a
+// plain string and the checker cannot tell which columns hold PHI.
+//
+// The result is a *Rows, not *sql.Rows: every error it returns has the driver's
+// text removed, since a driver may quote the bound arguments or the row in it.
+func (d DB) QueryRows(ctx context.Context, query string, args ...Arg) (*Rows, error) {
 	if d.query == nil {
 		return nil, errors.New("sinklib: zero DB; build one with OnDB, OnTx or OnConn")
 	}
@@ -207,8 +210,25 @@ func (d DB) QueryRows(ctx context.Context, query string, args ...Arg) (*sql.Rows
 		return nil, err
 	}
 	rows, err := d.query(ctx, query, vals...)
-	if err != nil && hasPHI {
-		return nil, sanitize("query", err)
+	if err != nil {
+		if hasPHI {
+			return nil, sanitize("query", err)
+		}
+		return nil, err
 	}
-	return rows, err
+	return &Rows{r: rows}, nil
 }
+
+// Rows is the result of QueryRows. Unlike *sql.Rows its errors never carry driver
+// text: Next, Scan, Err and Close failures are *DBError values that keep only
+// well-known sentinels such as context.Canceled.
+type Rows struct{ r *sql.Rows }
+
+func (r *Rows) Next() bool { return r.r.Next() }
+
+// Scan copies the current row into plain destinations. Only ingestion code may
+// call it (PHI007): the destinations are plain Go values.
+func (r *Rows) Scan(dest ...any) error { return sanitize("scan", r.r.Scan(dest...)) }
+
+func (r *Rows) Err() error   { return sanitize("iterate", r.r.Err()) }
+func (r *Rows) Close() error { return sanitize("close", r.r.Close()) }

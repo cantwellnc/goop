@@ -154,16 +154,6 @@ func TestPolicyAllFieldsClinicianOnly(t *testing.T) {
 	}
 }
 
-// Every kind in the table must be the clinician UI only, and every kind used in
-// the code must have an entry (a missing entry denies everything).
-func TestPolicyTable(t *testing.T) {
-	for k := kName; k <= kAddress; k++ {
-		if len(policies[k]) != 1 || policies[k][0] != phi.SinkClinicianUI {
-			t.Errorf("kind %d: unexpected policy %v", k, policies[k])
-		}
-	}
-}
-
 func TestZeroPatientFailsClosed(t *testing.T) {
 	var p Patient
 	out := shownToClinician(func() { sinklib.Clinician("v", p.BirthDate) })
@@ -402,10 +392,17 @@ func TestPlainFieldsAreRestricted(t *testing.T) {
 			t.Errorf("id %q accepted", id)
 		}
 	}
-	for _, w := range []string{"4W", "ICU-2", "Ward 3.1", "a_b"} {
+	for _, w := range []string{"4W", "ICU-2", "W3.1"} {
 		doc := fmt.Sprintf(`{"resourceType":"Patient","id":"p","ward":%q}`, w)
 		if _, err := Read(strings.NewReader(doc), Options{}); err != nil {
 			t.Errorf("ward %q rejected: %v", w, err)
+		}
+	}
+	// No space (audit F1: "Jane Doe" used to fit), no underscore, at most 16.
+	for _, w := range []string{"Jane Doe", "Ward 3.1", "a_b", strings.Repeat("a", 17), ""} {
+		doc := fmt.Sprintf(`{"resourceType":"Patient","id":"p","ward":%q}`, w)
+		if _, err := Read(strings.NewReader(doc), Options{}); err == nil {
+			t.Errorf("ward %q accepted", w)
 		}
 	}
 }

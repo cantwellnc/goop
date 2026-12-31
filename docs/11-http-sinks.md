@@ -83,7 +83,13 @@ the sink cannot protect), 204 and 205 are refused.
 no-referrer`, `Cross-Origin-Resource-Policy: same-origin`, a CSP with `default-src 'none'` and
 `frame-ancestors 'none'`, `X-Frame-Options: DENY`. `ETag`, `Last-Modified` and `Content-Encoding`
 are removed (validators invite conditional requests and shared caching; a stale `Content-Encoding`
-would mislabel the bytes).
+would mislabel the bytes). So are `CDN-Cache-Control`, `Cloudflare-CDN-Cache-Control`,
+`Surrogate-Control`, `Expires` and `Age` (audit H1): CDNs honour the first three over
+`Cache-Control`, so earlier middleware could otherwise get PHI cached at the edge.
+
+**Write errors.** A failing `w.Write` returns `sinklib.ErrWrite`, not the writer's error: a
+wrapping writer (compression, tracing) may quote the bytes it was given (audit H2). Context and
+`net/http` sentinels survive for `errors.Is`.
 
 **Redaction under fmt.** `JSONField` and `HTMLItem` hold Sensitive values in unexported fields,
 which `fmt` would print raw (the same gap noted for `Sensitive` itself). They implement
@@ -170,7 +176,16 @@ This is trusted code: phicheck does not look inside `trusted/`, so nothing machi
   sink adds `Referrer-Policy: no-referrer` but cannot fix URLs.
 - **Headers set by the caller.** `Set-Cookie`, `Location`, `Content-Disposition` (file names!),
   custom `X-` headers and CORS headers set before or after the sink are not checked; an
-  `Access-Control-Allow-Origin: *` from middleware exposes the body to any site. `Content-Length`
+  `Access-Control-Allow-Origin: *` from middleware exposes the body to any site (audit H1, CORS
+  part, known limit: CORS is a deployment decision, and deleting it would break legitimate
+  cross-origin clients).
+- **Headers already committed** (audit H4, known limit). If middleware or the handler called
+  `WriteHeader` before the sink, none of the headers above reach the wire and the sink returns
+  nil: `net/http` gives no reliable way to tell. Never write the header before a response sink.
+- **A policy that changes its answer** (audit H3, known limit). The sinks ask `Admits` and then
+  `Concretize`; an impure policy can make `Withheld` wrong. Only `ingest/` and `trusted/` code can
+  write a policy (PHI005 on `phi.Policy`), and the reviewed grants in `ingest/grant` are pure. A
+  single call that returns the value and the admitted bit together needs a change in `trusted/phi`. `Content-Length`
   is set and a body-less status is refused, but other headers pass through untouched.
 - **Compression side channels.** A response that mixes a secret with attacker-influenced text
   and is compressed (gzip middleware, TLS compression) can leak through its size (BREACH).

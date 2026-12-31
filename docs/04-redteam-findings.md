@@ -6,7 +6,7 @@ Baseline note: `fixtures/app` yields 11 PHI001-003 diagnostics plus the PHI004 f
 
 Result at commit 47ead65: 12 attempts caught, 12 missed.
 
-**Status update:** all 12 misses were fixed in the checker round (see docs/08-open-items.md). Miss 1 (`writerexfil`) was fixed by removing the `io.Writer` parameter from `sinklib.Clinician`, so that fixture was deleted; the rest are asserted by `TestRedteamMissed`. The tables below describe the checker as it was when the findings were written.
+**Status update:** all 12 misses were fixed in the checker round (the open-items note of that round, docs/08, is on the `v1` branch and was not carried to Track A; the current state is `TestRedteamCaught` and `TestRedteamMissed` in `cmd/phicheck/phi_test.go`). Miss 1 (`writerexfil`) was fixed by removing the `io.Writer` parameter from `sinklib.Clinician`, so that fixture was deleted; the rest are asserted by `TestRedteamMissed`. The tables below describe the checker as it was when the findings were written.
 
 ## Caught
 

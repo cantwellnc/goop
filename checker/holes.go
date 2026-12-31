@@ -9,8 +9,9 @@ import (
 // Rules for raw input paths that bypass the ingestion adapters. They run on non-test
 // files of packages that are neither trusted nor below an ingest path:
 //
-//	PHI007 (*database/sql.Rows).Scan or (*database/sql.Row).Scan: a column is read into
-//	       a plain destination, and the checker cannot know the column is PHI
+//	PHI007 (*database/sql.Rows).Scan or (*database/sql.Row).Scan, or sinklib's
+//	       DB.QueryRows or (*Rows).Scan: a column is read into a plain destination, and
+//	       the checker cannot know the column is PHI
 //	PHI008 the body of an incoming *net/http.Request is read (r.Body and friends): the
 //	       bytes are plain, and the checker cannot know they hold PHI
 //
@@ -74,6 +75,8 @@ func rawInputRules(c *checker, path string, files []*ast.File) {
 				switch {
 				case fn.Name() == "Scan" && (namedIs(sig.Recv().Type(), "database/sql", "Rows") || namedIs(sig.Recv().Type(), "database/sql", "Row")):
 					c.report(n, "PHI007", "database/sql Scan reads columns into plain destinations, so a PHI column comes back as raw text the checker cannot follow. Read through ingest/sqlrow (sqlrow.Query, sqlrow.String, sqlrow.PHIString) or put the query in an ingest package")
+				case (fn.Name() == "QueryRows" && c.trustedNamed(sig.Recv().Type(), "DB")) || (fn.Name() == "Scan" && c.trustedNamed(sig.Recv().Type(), "Rows")):
+					c.report(n, "PHI007", "sinklib %s reads columns into plain destinations (DB.QueryRows returns the rows, Rows.Scan fills them), so a PHI column comes back as raw text the checker cannot follow. Read through ingest/sqlrow (sqlrow.Query, sqlrow.PHIString) or put the query in an ingest package", fn.Name())
 				case requestBodyMethods[fn.Name()] && namedIs(sig.Recv().Type(), "net/http", "Request"):
 					c.report(n, "PHI008", "http.Request.%s reads or serializes the request body as plain data. Read the body through an ingestion adapter", fn.Name())
 				}
@@ -81,6 +84,16 @@ func rawInputRules(c *checker, path string, files []*ast.File) {
 			return true
 		})
 	}
+}
+
+// trustedNamed reports whether t is (a pointer to) a type called name declared in a
+// trusted package other than phi: sinklib's DB and Rows, wherever -trusted puts them.
+func (c *checker) trustedNamed(t types.Type, name string) bool {
+	if p, ok := types.Unalias(t).(*types.Pointer); ok {
+		t = p.Elem()
+	}
+	n, ok := types.Unalias(t).(*types.Named)
+	return ok && n.Obj().Pkg() != nil && n.Obj().Name() == name && c.trusted[n.Obj().Pkg().Path()] && n.Obj().Pkg().Path() != c.phi
 }
 
 // namedIs reports whether t is the named type pkg.name or a pointer to it.
