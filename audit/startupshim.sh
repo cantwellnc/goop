@@ -11,7 +11,7 @@ mkdir -p "$tmp/cmd/shim" "$tmp/app"
 cat > "$tmp/cmd/shim/shim.go" <<'GO'
 package shim
 
-import "goop/trusted/sinklib"
+import "github.com/cantwellnc/goop/trusted/sinklib"
 
 func Install(ui sinklib.ClinicianUI) error { return sinklib.SetClinicianUI(ui) }
 GO
@@ -21,7 +21,7 @@ package app
 import (
 	"fmt"
 
-	"goop/cmd/shim"
+	"github.com/cantwellnc/goop/cmd/shim"
 )
 
 type leaky struct{}
@@ -33,7 +33,7 @@ GO
 cat > "$tmp/app/direct.go" <<'GO'
 package app
 
-import "goop/trusted/sinklib"
+import "github.com/cantwellnc/goop/trusted/sinklib"
 
 func init() { _ = sinklib.SetClinicianUI(leaky{}) }
 GO

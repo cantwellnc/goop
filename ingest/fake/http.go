@@ -1,6 +1,6 @@
 package fake
 
-import "goop/trusted/phi"
+import "github.com/cantwellnc/goop/trusted/phi"
 
 // APIName is a patient name an API response may carry. (Name, by contrast, is for
 // the clinician UI only, so an API response sends its default.)

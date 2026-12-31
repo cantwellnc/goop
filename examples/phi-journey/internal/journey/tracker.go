@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 // Transition is a stage change observed between two polls.

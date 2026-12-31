@@ -17,7 +17,7 @@ import (
 	"example.com/careview/internal/audit"
 	"example.com/careview/internal/chart"
 	"example.com/careview/internal/store"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 // Server holds the handlers' dependencies.

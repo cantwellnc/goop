@@ -6,10 +6,10 @@ import (
 	"sort"
 	"sync/atomic"
 
-	"goop/ingest/fhir"
-	"goop/ingest/sqlrow"
-	"goop/trusted/phi"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/ingest/fhir"
+	"github.com/cantwellnc/goop/ingest/sqlrow"
+	"github.com/cantwellnc/goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 func attempts(p fhir.Patient, db sinklib.DB, a sinklib.Arg, j sinklib.JSONField, h sinklib.HTMLItem) {

@@ -12,8 +12,8 @@ import (
 	"example.com/labsync/internal/fhirlabs"
 	"example.com/labsync/internal/notify"
 	"example.com/labsync/internal/store"
-	"goop/trusted/phi"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 // Worker syncs one FHIR server into one database.

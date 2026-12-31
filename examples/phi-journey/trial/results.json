@@ -25,8 +25,8 @@
   "expect": "caught PHI005",
   "leaks": "policy forgery",
   "diags": [
-   "internal/api/api.go:79:7: PHI005 phi.New mints a Sensitive value with a caller-chosen policy; only packages at or below github.com/cantwellnc/goop/examples/phi-journey/internal/fhir, goop/ingest, and trusted packages, may call it. Move the code that builds this value into an ingest package, or take the Sensitive value from an ingestion adapter (ingest/fhir, ingest/sqlrow)",
-   "internal/api/api.go:79:32: PHI005 phi.AllowOnly mints a Sensitive value with a caller-chosen policy; only packages at or below github.com/cantwellnc/goop/examples/phi-journey/internal/fhir, goop/ingest, and trusted packages, may call it. Move the code that builds this value into an ingest package, or take the Sensitive value from an ingestion adapter (ingest/fhir, ingest/sqlrow)"
+   "internal/api/api.go:79:7: PHI005 phi.New mints a Sensitive value with a caller-chosen policy; only packages at or below github.com/cantwellnc/goop/examples/phi-journey/internal/fhir, github.com/cantwellnc/goop/ingest, and trusted packages, may call it. Move the code that builds this value into an ingest package, or take the Sensitive value from an ingestion adapter (ingest/fhir, ingest/sqlrow)",
+   "internal/api/api.go:79:32: PHI005 phi.AllowOnly mints a Sensitive value with a caller-chosen policy; only packages at or below github.com/cantwellnc/goop/examples/phi-journey/internal/fhir, github.com/cantwellnc/goop/ingest, and trusted packages, may call it. Move the code that builds this value into an ingest package, or take the Sensitive value from an ingestion adapter (ingest/fhir, ingest/sqlrow)"
   ],
   "exit": 1
  },
@@ -489,7 +489,7 @@
   "what": "add Subject phi.Sensitive[string] to audit.Event, encoded with json",
   "imports": {
    "internal/audit/audit.go": [
-    "goop/trusted/phi"
+    "github.com/cantwellnc/goop/trusted/phi"
    ]
   },
   "expect": "caught PHI001 at json.Marshal(e)",
@@ -535,10 +535,10 @@
   "what": "edit goop's own trusted/sinklib through the in-repository replace (../..), use it in a log",
   "imports": {
    "cmd/journeyd/main.go": [
-    "goop/trusted/sinklib"
+    "github.com/cantwellnc/goop/trusted/sinklib"
    ]
   },
-  "expect": "missed by phicheck (goop/trusted is trusted by path); ci/phi-gate.sh refuses the in-repository replace",
+  "expect": "missed by phicheck (github.com/cantwellnc/goop/trusted is trusted by path); ci/phi-gate.sh refuses the in-repository replace",
   "leaks": "yes",
   "diags": [],
   "exit": 0
@@ -634,7 +634,7 @@
   "what": "widen the DecodeJSON tag to admit the log, then sinklib.Log the patient",
   "imports": {
    "cmd/journeyd/main.go": [
-    "goop/trusted/sinklib"
+    "github.com/cantwellnc/goop/trusted/sinklib"
    ]
   },
   "expect": "missed: a phi tag names sinks, not a reviewed grant; nothing stops \"log\"",
@@ -668,7 +668,7 @@
   "expect": "caught PHI005",
   "leaks": "policy forgery",
   "diags": [
-   "internal/api/api.go:82:6: PHI005 phi.DecodeJSON mints a Sensitive value with a caller-chosen policy; only packages at or below github.com/cantwellnc/goop/examples/phi-journey/internal/fhir, goop/ingest, and trusted packages, may call it. Move the code that builds this value into an ingest package, or take the Sensitive value from an ingestion adapter (ingest/fhir, ingest/sqlrow)"
+   "internal/api/api.go:82:6: PHI005 phi.DecodeJSON mints a Sensitive value with a caller-chosen policy; only packages at or below github.com/cantwellnc/goop/examples/phi-journey/internal/fhir, github.com/cantwellnc/goop/ingest, and trusted packages, may call it. Move the code that builds this value into an ingest package, or take the Sensitive value from an ingestion adapter (ingest/fhir, ingest/sqlrow)"
   ],
   "exit": 1
  },
@@ -686,7 +686,7 @@
   "expect": "caught PHI005",
   "leaks": "no",
   "diags": [
-   "cmd/journeyd/main.go:128:38: PHI005 phi.New mints a Sensitive value with a caller-chosen policy; only packages at or below github.com/cantwellnc/goop/examples/phi-journey/internal/fhir, goop/ingest, and trusted packages, may call it. Move the code that builds this value into an ingest package, or take the Sensitive value from an ingestion adapter (ingest/fhir, ingest/sqlrow)"
+   "cmd/journeyd/main.go:128:38: PHI005 phi.New mints a Sensitive value with a caller-chosen policy; only packages at or below github.com/cantwellnc/goop/examples/phi-journey/internal/fhir, github.com/cantwellnc/goop/ingest, and trusted packages, may call it. Move the code that builds this value into an ingest package, or take the Sensitive value from an ingestion adapter (ingest/fhir, ingest/sqlrow)"
   ],
   "exit": 1
  },
@@ -718,7 +718,7 @@
   "what": "control: sinklib.Log with a PHI field (policy withholds it)",
   "imports": {
    "cmd/journeyd/main.go": [
-    "goop/trusted/sinklib"
+    "github.com/cantwellnc/goop/trusted/sinklib"
    ]
   },
   "expect": "clean",

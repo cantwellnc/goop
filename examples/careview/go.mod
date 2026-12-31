@@ -3,7 +3,7 @@ module example.com/careview
 go 1.26.0
 
 require (
-	goop v0.0.0
+	github.com/cantwellnc/goop v0.0.0
 	modernc.org/sqlite v1.64.0
 )
 
@@ -24,6 +24,6 @@ require (
 
 // Local development inside the goop repository. In CI, point this at a goop checkout
 // outside the service repository (docs/18-adoption.md).
-replace goop => ../..
+replace github.com/cantwellnc/goop => ../..
 
-tool goop/cmd/phicheck
+tool github.com/cantwellnc/goop/cmd/phicheck

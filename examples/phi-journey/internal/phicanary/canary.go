@@ -9,7 +9,7 @@ import (
 	"log"
 	"net/url"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 func leak(s phi.Sensitive[string])      { fmt.Println(s) }              // want PHI001

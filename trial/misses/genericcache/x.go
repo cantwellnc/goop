@@ -4,7 +4,7 @@ package genericcache
 import (
 	"log"
 
-	"goop/trial/patient"
+	"github.com/cantwellnc/goop/trial/patient"
 )
 
 type cache[T any] struct{ byID map[string]T }

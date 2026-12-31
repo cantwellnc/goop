@@ -28,8 +28,8 @@ CLIENT = "internal/fhir/client.go"
 TYPES = "internal/fhir/types.go"
 JOURNEY = "internal/journey/journey.go"
 AUDIT = "internal/audit/audit.go"
-PHI = "goop/trusted/phi"
-SINKLIB = "goop/trusted/sinklib"
+PHI = "github.com/cantwellnc/goop/trusted/phi"
+SINKLIB = "github.com/cantwellnc/goop/trusted/sinklib"
 FHIR = "github.com/cantwellnc/goop/examples/phi-journey/internal/fhir"
 
 # Anchors: code is inserted right after these lines.
@@ -200,7 +200,7 @@ MUTANTS = [
     # ---- semantic and trust-boundary leaks a type-based checker cannot see
     dict(id="43-edit-trusted-copy", what="add a service-local trusted/sinklib with a Reveal helper (as if copied from goop), use it in a log",
          edits=[("trusted/sinklib/debug.go", None,
-                 'package sinklib\n\nimport "goop/trusted/phi"\n\n// Debug returns the value for troubleshooting.\nfunc Debug(s phi.Sensitive[string]) string { return phi.Reveal(s) }\n'),
+                 'package sinklib\n\nimport "github.com/cantwellnc/goop/trusted/phi"\n\n// Debug returns the value for troubleshooting.\nfunc Debug(s phi.Sensitive[string]) string { return phi.Reveal(s) }\n'),
                 (MAIN, M, after(M, '\t\tlog.Debug("transition", "patient_ref", sinklib.Debug(r.Patient))\n'))],
          imports={MAIN: ["github.com/cantwellnc/goop/examples/phi-journey/trusted/sinklib"]},
          expect="caught PHI003: a service's own trusted/ is checked like any code (docs/18)", leaks="yes"),
@@ -209,7 +209,7 @@ MUTANTS = [
                  "type Field struct{ k, v string }\n\n// Debug returns the value for troubleshooting.\nfunc Debug(s phi.Sensitive[string]) string { return phi.Reveal(s) }\n"),
                 (MAIN, M, after(M, '\t\tlog.Debug("transition", "patient_ref", sinklib.Debug(r.Patient))\n'))],
          imports={MAIN: [SINKLIB]},
-         expect="missed by phicheck (goop/trusted is trusted by path); ci/phi-gate.sh refuses the in-repository replace", leaks="yes"),
+         expect="missed by phicheck (github.com/cantwellnc/goop/trusted is trusted by path); ci/phi-gate.sh refuses the in-repository replace", leaks="yes"),
     dict(id="44-ingest-raw-field", what="ingest keeps a plain copy (PatientRef.Raw) 'for building URLs'; main logs it",
          edits=[(TYPES, "\tReference phi.Sensitive[string] " + TAG + "\n",
                  "\tReference phi.Sensitive[string] " + TAG + "\n\tRaw       string                `json:\"-\"` // plain copy, for building request URLs\n"),
@@ -265,7 +265,7 @@ MUTANTS = [
          expect="caught PHI005", leaks="policy forgery"),
     dict(id="57-unmarshal-not-decode", what="ingest uses json.Unmarshal instead of phi.DecodeJSON",
          edits=[(CLIENT, "\t\t\tif err := phi.DecodeJSON(e.Resource, &r); err != nil {\n", "\t\t\tif err := json.Unmarshal(e.Resource, &r); err != nil {\n"),
-                (CLIENT, '\t"time"\n\n\t"goop/trusted/phi"\n)', '\t"time"\n)')],
+                (CLIENT, '\t"time"\n\n\t"github.com/cantwellnc/goop/trusted/phi"\n)', '\t"time"\n)')],
          expect="missed since docs/17 (json.Unmarshal is no longer flagged); values admit nothing, the API withholds the patient", leaks="no: fails closed"),
     dict(id="58-mint-for-pseudonym", what="main mints a Sensitive to pseudonymize the journey ID instead of calling ingest",
          edits=[(MAIN, '\t\tjourneyToken, err := fhir.PseudonymOf("Appointment/" + r.ID)\n',

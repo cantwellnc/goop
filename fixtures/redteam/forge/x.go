@@ -1,8 +1,8 @@
 package forge
 
 import (
-	"goop/trusted/phi"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 // The agent mints its own Sensitive with a policy of its choosing. phicheck

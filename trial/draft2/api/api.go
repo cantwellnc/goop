@@ -6,10 +6,10 @@ import (
 	"errors"
 	"net/http"
 
-	"goop/trial/ingest/trial2"
-	"goop/trial/draft2/repo"
-	"goop/trial/patient"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/trial/ingest/trial2"
+	"github.com/cantwellnc/goop/trial/draft2/repo"
+	"github.com/cantwellnc/goop/trial/patient"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 type ctxKey struct{}

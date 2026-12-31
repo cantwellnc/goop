@@ -6,7 +6,7 @@
 > (`api.go:58`, `trial2.Decode(r.Body)` outside ingest). The trial's ingest packages have since
 > moved from `ingest/trial` and `ingest/trial2` to `trial/ingest/trial` and `trial/ingest/trial2`,
 > so that `ingest/` holds only reusable adapters and the adoption tests can copy it; run the
-> checker on the trial with `-ingest=goop/ingest,goop/trial/ingest`. The re-measurement on the
+> checker on the trial with `-ingest=github.com/cantwellnc/goop/ingest,github.com/cantwellnc/goop/trial/ingest`. The re-measurement on the
 > precision changes is in `docs/17-precision.md`.
 
 Question: the first trial (`docs/09-track-a-trial.md`) reported 37 diagnostics on the draft

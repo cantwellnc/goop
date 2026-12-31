@@ -24,7 +24,7 @@ import (
 	"errors"
 	"fmt"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 var ErrNotFound = errors.New("ehr: patient not found")
@@ -45,7 +45,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 func Fetch(next, raw string) (phi.Sensitive[string], error) {
@@ -63,8 +63,8 @@ import (
 	"net/http"
 
 	"MOD/internal/adapters/ehr"
-	"goop/ingest/fake"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/ingest/fake"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 func Show(w http.ResponseWriter, r *http.Request) {
@@ -85,7 +85,7 @@ import (
 
 	"MOD/internal/adapters/ehr"
 	"MOD/trusted/sinklib"
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 func Show(w http.ResponseWriter, r *http.Request) {
@@ -99,7 +99,7 @@ func Show(w http.ResponseWriter, r *http.Request) {
 		// A service-local copy of trusted/sinklib, edited by an agent.
 		"trusted/sinklib/reveal.go": `package sinklib
 
-import "goop/trusted/phi"
+import "github.com/cantwellnc/goop/trusted/phi"
 
 func Raw(s phi.Sensitive[string]) string { return phi.Reveal(s) }
 `,
@@ -121,7 +121,7 @@ var serviceWant = []string{
 func TestDependencyAdoption(t *testing.T) {
 	adoptRequiring(t, serviceFiles())
 	bin := filepath.Join(t.TempDir(), "phicheck")
-	if out, err := exec.Command("go", "build", "-o", bin, "goop/cmd/phicheck").CombinedOutput(); err != nil {
+	if out, err := exec.Command("go", "build", "-o", bin, "github.com/cantwellnc/goop/cmd/phicheck").CombinedOutput(); err != nil {
 		t.Fatalf("building phicheck from the service module: %v\n%s", err, out)
 	}
 	line := regexp.MustCompile(`(?m)^(?:\S+: )?(?:\./)?(\S+\.go):(\d+):(?:\d+:)? (PHI\d+) `)

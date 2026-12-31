@@ -4,7 +4,7 @@ import (
 	"os"
 	"text/template"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 type P struct{ N phi.Sensitive[string] }

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/cantwellnc/goop/examples/phi-journey/internal/fhir"
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 // Stage is where a journey currently stands.

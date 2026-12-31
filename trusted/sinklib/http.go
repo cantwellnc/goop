@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 // Response sinks: PHI leaves in an HTTP response body only through WriteJSON,

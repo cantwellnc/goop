@@ -59,7 +59,7 @@ unsound. Code: `checker/holes.go`.
 | `./fixtures/ordinary` | exit 0, no diagnostics |
 | `./trusted/... ./ingest/... ./cmd/... ./checker ./fixtures/good ./fixtures/httphandler ./fixtures/fhirhandler` | exit 0 |
 | `./fixtures/sqlrepo/bad` | still exits 1; line 26 now also reports PHI007 next to the existing PHI001 |
-| `./ingest/sqlrow/...` with `-ingest=goop/ingest/fake` (exemption removed on purpose) | PHI007 at `sqlrow.go:145`, the one `Scan` the adapter exists to wrap |
+| `./ingest/sqlrow/...` with `-ingest=github.com/cantwellnc/goop/ingest/fake` (exemption removed on purpose) | PHI007 at `sqlrow.go:145`, the one `Scan` the adapter exists to wrap |
 
 **Cost to adopters.** Every raw `Scan` in application code is reported, including for columns
 that are not PHI, because the rule cannot tell them apart. Such reads use `sqlrow.String` or
@@ -126,7 +126,7 @@ different structs and are not reported. Code: `checker/holes.go`.
 **False-positive measurement** (binary after change B): `./fixtures/ordinary` exit 0;
 `./trusted/... ./ingest/... ./cmd/... ./checker ./fixtures/good ./fixtures/httphandler
 ./fixtures/fhirhandler` exit 0. With the ingest exemption removed on purpose
-(`-ingest=goop/ingest/fake ./ingest/fhir`), `ingest/fhir/fhir.go` lines 141 and 148 are reported:
+(`-ingest=github.com/cantwellnc/goop/ingest/fake ./ingest/fhir`), `ingest/fhir/fhir.go` lines 141 and 148 are reported:
 that adapter is the one place meant to touch `r.Body`.
 
 **Cost to adopters.** A handler that wants a body, for any reason (an upload endpoint, a webhook

@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"goop/ingest/fhir"
-	"goop/ingest/grant"
+	"github.com/cantwellnc/goop/ingest/fhir"
+	"github.com/cantwellnc/goop/ingest/grant"
 )
 
 // Client talks to one FHIR server.

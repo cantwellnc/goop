@@ -65,7 +65,7 @@ func (Sensitive[T]) MarshalText() ([]byte, error) // "[PHI]", for encoding/xml a
 ```go
 type Visit struct {
     ID    string                  `json:"id"`
-    Name  phi.Sensitive[string]   `json:"name" phi:"clinician-ui,api-response"`
+    Name  phi.Sensitive[string]   `json:"name" phi:"served"`
     Notes []phi.Sensitive[string] `json:"notes" phi:"-"` // admits no sink
 }
 var v Visit
@@ -74,10 +74,13 @@ err := phi.DecodeJSON(body, &v) // in ingest/
 
 - The tag on the nearest struct field applies through pointers, slices, arrays and map values. It
   does not reach into a nested struct, whose `Sensitive` fields need their own tags.
-- Tags are checked against the type before decoding. A missing tag, an unknown sink name, a
+- A tag names a reviewed grant from `trusted/phi/grants.go` (`clinician-only`, `stored`,
+  `served`), which `ingest/grant` also uses, or `-` for none. It cannot name a sink, so no tag
+  admits the log. phicheck reports any other value (PHI005) at build time.
+- Tags are checked against the type before decoding. A missing tag, an unknown grant, a
   `Sensitive` map key or a `Sensitive` in an unexported embedded struct is a `*TagError`, even
   when the input lacks the field.
-- Each value gets `AllowOnly(sinks...)`, and T's zero value as its default. A field that is absent
+- Each value gets its grant's policy, and T's zero value as its default. A field that is absent
   or `null` stays a zero `Sensitive`, which admits nothing.
 - Errors never quote the input. `json`'s own errors can contain a number or a character from the
   data, so they are replaced by `ErrJSONSyntax` and `ErrJSONType`.
@@ -114,10 +117,11 @@ whole body is reported as `$`. Withheld paths in a top-level array look like `[1
   value that admits no sink can still be pseudonymized. Use it for identifiers, not measurements.
   It is one key per process, with no domain separation and no rotation. Two services with the
   same key produce joinable tokens. Start-up code that loads the key holds it as plain bytes.
-  The key is not PHI-typed, and the checker does not follow it.
+  The key is not PHI-typed, and the checker does not follow it, except that a key that is a
+  constant in the source, or a constant fallback assigned in the same function, is PHI003.
 - **DecodeJSON** puts reflection and `encoding/json` inside `trusted/phi`, about 200 lines more of
-  trusted code to review. A struct with tags declares policies. Whoever writes or edits it chooses
-  where the data may go, and the checker cannot judge that choice, as with `phi.AllowOnly`. Keep
+  trusted code to review. A struct with tags chooses among the reviewed grants. Whoever writes or edits it
+  decides which grant applies, and the checker cannot judge that choice. Keep
   such structs in `ingest/` under CODEOWNERS. Defaults are always zero. Unknown keys are ignored
   (as by `json.Unmarshal`). Types derived from `Sensitive` (`type N phi.Sensitive[T]`) are not
   decoded.

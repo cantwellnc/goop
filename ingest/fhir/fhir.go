@@ -24,8 +24,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"goop/ingest/grant"
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/ingest/grant"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 // Default limits.

@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 
-	"goop/ingest/fhir"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/ingest/fhir"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 func Create(w http.ResponseWriter, r *http.Request) {

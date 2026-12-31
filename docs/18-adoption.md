@@ -13,8 +13,8 @@ Now a service requires goop and imports its packages. Nothing is copied.
 
 | Package | How the checker treats it |
 | --- | --- |
-| `goop/trusted/phi`, `goop/trusted/sinklib` | Trusted by import path, in every module. Not checked; receives PHI |
-| `goop/ingest/...` (`fake`, `fhir`, `sqlrow`) | Checked in goop's CI, so calls into it are treated like calls into your own checked packages |
+| `github.com/cantwellnc/goop/trusted/phi`, `github.com/cantwellnc/goop/trusted/sinklib` | Trusted by import path, in every module. Not checked; receives PHI |
+| `github.com/cantwellnc/goop/ingest/...` (`fake`, `fhir`, `sqlrow`) | Checked in goop's CI, so calls into it are treated like calls into your own checked packages |
 | `<service>/ingest/...`, or the `phicheck.json` list | The service's ingestion code: may call `phi.New`, read raw input (PHI007, PHI008) and is held to PHI009 |
 | `<service>/trusted/...` | Nothing special. A copy of goop's trusted code here is checked like any other package |
 | Everything else in the service | Checked by every rule |
@@ -28,24 +28,21 @@ migration. That copy is then trusted and editable again, so treat those flags as
 1. **Require goop.** In the service's go.mod:
 
    ```
-   require goop v0.0.0
+   require github.com/cantwellnc/goop v0.0.0-<pseudo-version>   // go get github.com/cantwellnc/goop@<sha or tag>
 
-   replace goop => ../goop   // local development; or a go.work with `use ../goop`
+   // optional, local development only: replace github.com/cantwellnc/goop => ../goop (or go.work)
 
-   tool goop/cmd/phicheck    // the checker runs at the library's version
+   tool github.com/cantwellnc/goop/cmd/phicheck    // the checker runs at the library's version
    ```
 
    Run `go mod tidy`. The `tool` line also keeps the requirement while no package
-   imports goop yet; phicheck fails (exit 2) on a module without `goop/trusted/phi`.
+   imports goop yet; phicheck fails (exit 2) on a module without `github.com/cantwellnc/goop/trusted/phi`.
 
-   goop's module path has no dot, so the Go proxy cannot serve it: today a service needs
-   the replace directive (or go.work) in CI as well, pointing at a goop checkout at a
-   pinned revision *outside* the service repository. Renaming the module to its
-   repository path (`github.com/cantwellnc/goop`) would let services `go get` a tagged
-   version and drop the replace; only `checker.Goop` and the import lines change.
+   The module path is the repository path, so `go get` resolves a commit or tag and go.sum
+   pins it; CI needs no replace.
 
-2. **Import, don't copy.** `goop/trusted/phi` for `Sensitive`, `goop/trusted/sinklib`
-   for sinks, `goop/ingest/fhir`, `goop/ingest/sqlrow` for adapters. Delete any copy of
+2. **Import, don't copy.** `github.com/cantwellnc/goop/trusted/phi` for `Sensitive`, `github.com/cantwellnc/goop/trusted/sinklib`
+   for sinks, `github.com/cantwellnc/goop/ingest/fhir`, `github.com/cantwellnc/goop/ingest/sqlrow` for adapters. Delete any copy of
    `trusted/` and `ingest/` that came from goop. The phi-journey example moved over by
    deleting its `trusted/` and rewriting one import prefix; nothing else changed.
 
@@ -88,7 +85,7 @@ migration. That copy is then trusted and editable again, so treat those flags as
    	"log"
    	"net/url"
 
-   	"goop/trusted/phi"
+   	"github.com/cantwellnc/goop/trusted/phi"
    )
 
    func leak(s phi.Sensitive[string])      { fmt.Println(s) }              // want PHI001
@@ -101,8 +98,8 @@ migration. That copy is then trusted and editable again, so treat those flags as
    only on new ones (see the README's phibaseline section):
 
    ```sh
-   go build -o bin/phicheck goop/cmd/phicheck
-   go build -o bin/phibaseline goop/cmd/phibaseline
+   go build -o bin/phicheck github.com/cantwellnc/goop/cmd/phicheck
+   go build -o bin/phibaseline github.com/cantwellnc/goop/cmd/phibaseline
    bin/phicheck ./... > out 2>&1; bin/phibaseline write -canary internal/phicanary -init < out
    ```
 
@@ -111,8 +108,8 @@ migration. That copy is then trusted and editable again, so treat those flags as
    so the gate is the one at the goop version the service requires and is not a file in the
    service repository. The gate:
 
-   - refuses a `replace goop => <dir>` whose directory is inside the service repository,
-     and a `vendor/goop` that differs from the required module: either would put goop's
+   - refuses a `replace github.com/cantwellnc/goop => <dir>` whose directory is inside the service repository,
+     and a `vendor/github.com/cantwellnc/goop` that differs from the required module: either would put goop's
      trusted code where a change can edit it (mutant 43 again);
    - builds phicheck and phibaseline from goop;
    - runs phicheck on `./...` minus the canary and `PHI_EXCLUDE`, plus the canary;
@@ -225,7 +222,7 @@ Fixtures: `fixtures/requestout/bad` and `fixtures/requestout/good`. The canary h
   a database row or a response. Only body reads (PHI008) and output (PHI010) are rules.
   `r.FormValue` also reads a POST body, which PHI008 does not report.
 - **No canary for PHI009**: the canary is not ingestion code. `TestIngestOutput` pins it instead.
-- **goop is fetched through a replace directive** until its module path has a dot. The
-  gate refuses an in-repository replace and a modified vendor copy, but a replace to a
-  directory outside the repository is whatever that checkout holds; pin it in CI.
+- **A replace directive is trusted as is.** The gate refuses an in-repository replace and a
+  modified vendor copy, but a replace to a directory outside the repository is whatever that
+  checkout holds. Use the required version in CI, not a replace.
 - `-phi`/`-trusted` overrides bring back the copied-and-trusted setup and its hole.

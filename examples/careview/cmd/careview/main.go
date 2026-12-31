@@ -27,7 +27,7 @@ import (
 	"example.com/careview/internal/audit"
 	"example.com/careview/internal/httpapi"
 	"example.com/careview/internal/store"
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 func main() {

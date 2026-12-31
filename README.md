@@ -8,7 +8,7 @@ is built on `golang.org/x/tools/go/analysis`.
 
 | Path | What it is |
 | --- | --- |
-| `trusted/phi` | `Sensitive[T]`: a value with a policy and a default. `Equal` compares two values. `Pseudonym` is a keyed HMAC token, safe to log (key set once at start-up with `SetPseudonymKey`). `DecodeJSON` decodes a body into `Sensitive` fields whose `phi:"sink,..."` tags name their sinks (ingest only) |
+| `trusted/phi` | `Sensitive[T]`: a value with a policy and a default. `Equal` compares two values. `Pseudonym` is a keyed HMAC token, safe to log (key set once at start-up with `SetPseudonymKey`). `DecodeJSON` decodes a body into `Sensitive` fields whose `phi:"<grant>"` tags name a reviewed grant (`clinician-only`, `stored`, `served`, or `-`; ingest only) |
 | `trusted/sinklib` | The only way PHI leaves: typed log, clinician-UI, JSON/HTML response and database sinks. `Log` goes to stdout unless a `LogDestination` is registered at start-up. `WriteJSON` writes an object; `WriteJSONValue` writes any `JSONValue` (`ValArr`, `ValStrs`, `ValPHI`, ...) |
 | `ingest/` | Where `Sensitive` values are created. `ingest/fhir`, `ingest/sqlrow` (database reads). `ingest/fake` is a stub; `ingest/fake/json.go` shows `DecodeJSON` |
 | `ingest/grant` | The reviewed, named policies (`ClinicianOnly`, `Stored`, `Served`) that adapters seal under. Services name one; they never write a `phi.Policy` |
@@ -43,8 +43,8 @@ The rules and their fixes for audit findings are in `docs/14-closing-holes.md` a
 ## Use it on another module
 
 A service requires goop as a module and imports its packages; it does not copy them.
-The checker trusts `goop/trusted/phi` and `goop/trusted/sinklib` by import path, and
-treats calls into `goop/ingest/...` as checked (goop's CI checks them). A service's own
+The checker trusts `github.com/cantwellnc/goop/trusted/phi` and `github.com/cantwellnc/goop/trusted/sinklib` by import path, and
+treats calls into `github.com/cantwellnc/goop/ingest/...` as checked (goop's CI checks them). A service's own
 `trusted/` directory, if it has one, is checked like any other code. Step by step, with
 the CI workflow and CODEOWNERS entries: `docs/18-adoption.md`.
 
@@ -53,19 +53,19 @@ module example.com/clinic
 
 go 1.24
 
-require goop v0.0.0
+require github.com/cantwellnc/goop v0.0.0-<pseudo-version>   // go get github.com/cantwellnc/goop@<sha>
 
-// Local development: a checkout of goop outside this repository (or use go.work).
-replace goop => ../goop
+// Optional, for local development against a goop checkout outside this repository.
+// replace github.com/cantwellnc/goop => ../goop
 
 // The checker runs at the version of the library the service uses.
-tool goop/cmd/phicheck
+tool github.com/cantwellnc/goop/cmd/phicheck
 ```
 
 Then `go mod tidy`, and in the service:
 
     go tool phicheck ./...                                  # or:
-    go build -o bin/phicheck goop/cmd/phicheck && bin/phicheck ./...
+    go build -o bin/phicheck github.com/cantwellnc/goop/cmd/phicheck && bin/phicheck ./...
     go vet -vettool=$PWD/bin/phicheck ./...
 
 The service's own adapters are ingestion code: `<module>/ingest` by default, or the
@@ -77,9 +77,9 @@ checked. Each diagnostic is `file:line:col: CODE message`. Paths can be overridd
 
 | Flag | Default |
 | --- | --- |
-| `-phi` | `goop/trusted/phi` |
-| `-trusted` (replaces the list) | `goop/trusted/phi`, `goop/trusted/sinklib` |
-| `-ingest` (replaces the list; these packages and those below them may mint PHI and read raw input) | `<module>/ingest` or the `phicheck.json` list, and `goop/ingest` |
+| `-phi` | `github.com/cantwellnc/goop/trusted/phi` |
+| `-trusted` (replaces the list) | `github.com/cantwellnc/goop/trusted/phi`, `github.com/cantwellnc/goop/trusted/sinklib` |
+| `-ingest` (replaces the list; these packages and those below them may mint PHI and read raw input) | `<module>/ingest` or the `phicheck.json` list, and `github.com/cantwellnc/goop/ingest` |
 | `-module` | the analyzed module |
 | `-tags` | none |
 
@@ -95,7 +95,7 @@ Under `go vet` flags are spelled `-phicheck.ingest=...`. Gate CI on the standalo
 - The guarantee is enforced by a checker, not proved. Say so.
 - The checker follows types, not data flow. Runtime redaction is defense in depth only.
 - A new sink or policy in trusted code is a security decision the checker cannot judge.
-- Calls into other packages of your module, and into `goop/ingest/...`, are trusted because
+- Calls into other packages of your module, and into `github.com/cantwellnc/goop/ingest/...`, are trusted because
   those packages are checked too (yours by your `./...`, goop's by goop's CI). Run it on
   `./...`. A nested module under your module path is not covered by `./...`, yet calls into
   it are treated the same way.
@@ -147,8 +147,14 @@ Under `go vet` flags are spelled `-phicheck.ingest=...`. Gate CI on the standalo
   values are the same (one bit, for record linkage). Data you leave unwrapped (such as a lab
   value) can still be revealed by what you do after branching on it.
 - `phi.Pseudonym` links every record under one key, and the key's holder can test guesses.
-  `phi:` tags on an ingest struct choose policies, as `phi.AllowOnly` does, and the checker cannot
-  judge them. See `docs/16-library-api.md`.
+  `Equal` and `Pseudonym` may be called anywhere: comparing and tokenizing are what services need
+  outside ingest. phicheck rejects a pseudonym key that is a constant in the source (PHI003),
+  including a fallback assigned when an environment variable is unset. It cannot tell a
+  low-cardinality value (a lab band) from an identifier, so `Pseudonym` of a band still passes.
+- `phi:` tags name a reviewed grant, never sinks, so a tag cannot admit the log; phicheck
+  rejects any other tag value at build time (PHI005). It does not report a `Sensitive` field
+  with no tag; `DecodeJSON` refuses that at run time. Which grant a struct names is still a
+  reviewed choice: keep such structs in `ingest/` under CODEOWNERS. See `docs/16-library-api.md`.
 
 The `track-b` branch adds workflow rules and a Temporal example on top of this one.
 

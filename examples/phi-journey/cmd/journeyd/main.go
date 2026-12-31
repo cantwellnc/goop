@@ -17,7 +17,7 @@ import (
 	"github.com/cantwellnc/goop/examples/phi-journey/internal/audit"
 	"github.com/cantwellnc/goop/examples/phi-journey/internal/fhir"
 	"github.com/cantwellnc/goop/examples/phi-journey/internal/journey"
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 func env(name, fallback string) string {

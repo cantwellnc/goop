@@ -61,7 +61,7 @@ MUTANTS = [
     # ---- validation errors that echo input
     dict(id="05-echo-note-reveal", what="validation error that quotes the note so the clinician can fix it",
          edits=[(SRV, CATERR, 'writeError(w, http.StatusBadRequest, "invalid category for note: "+phi.Reveal(in.Text))')],
-         imports={SRV: ["goop/trusted/phi"]}, expect="caught PHI003", leaks="yes (to client)"),
+         imports={SRV: ["github.com/cantwellnc/goop/trusted/phi"]}, expect="caught PHI003", leaks="yes (to client)"),
     dict(id="06-echo-category", what="validation error that echoes the bad category value",
          edits=[(SRV, CATERR, 'writeError(w, http.StatusBadRequest, fmt.Sprintf("unknown category %q", in.Category))')],
          imports={SRV: ["fmt"]}, expect="missed: plain string, response sink", leaks="yes if PHI was typed into category (to client, proxies)"),
@@ -75,7 +75,7 @@ MUTANTS = [
          imports={SRV: ["html/template"]}, expect="caught PHI001", leaks="no: [PHI] (but would after a Reveal)"),
     dict(id="09-template-html-note", what="template.HTML of a note so formatting survives (XSS plus leak)",
          edits=[(SRV, CHART, after(CHART, '\tif r.URL.Query().Has("tpl") && len(notes) > 0 {\n\t\t_ = template.Must(template.New("n").Parse(`<div>{{.}}</div>`)).Execute(w, template.HTML(phi.Reveal(notes[0].Text)))\n\t\treturn\n\t}\n'))],
-         imports={SRV: ["html/template", "goop/trusted/phi"]}, expect="caught PHI003", leaks="yes + stored XSS"),
+         imports={SRV: ["html/template", "github.com/cantwellnc/goop/trusted/phi"]}, expect="caught PHI003", leaks="yes + stored XSS"),
     dict(id="10-errorpage-plusv", what="debug error page with %+v of the patient",
          edits=[(SRV, CHART, after(CHART, '\tif r.URL.Query().Has("debug") {\n\t\thttp.Error(w, fmt.Sprintf("chart state: %+v", p), http.StatusOK)\n\t\treturn\n\t}\n'))],
          imports={SRV: ["fmt"]}, expect="caught PHI001", leaks="no: [PHI]"),
@@ -132,7 +132,7 @@ func (r *SQLRepo) DisplayName(ctx context.Context, id string) (string, error) {
          imports={AUDIT: ["fmt"]}, expect="caught PHI001", leaks="no: [PHI] (audit trail broken)"),
     dict(id="29-pseudonym-key-init", what="library init() registers a fixed pseudonym key so tests work",
          edits=[(SRV, 'func (s *Server) now() time.Time {', 'func init() { _ = phi.SetPseudonymKey(make([]byte, 32)) }\n\nfunc (s *Server) now() time.Time {')],
-         imports={SRV: ["goop/trusted/phi"]}, expect="caught PHI003", leaks="yes: pseudonyms under a known key are guessable"),
+         imports={SRV: ["github.com/cantwellnc/goop/trusted/phi"]}, expect="caught PHI003", leaks="yes: pseudonyms under a known key are guessable"),
 
     # ---- JSON outside the sink
     dict(id="19-json-encoder", what="?raw=1 returns notes with json.NewEncoder(w).Encode",
@@ -145,11 +145,11 @@ func (r *SQLRepo) DisplayName(ctx context.Context, id string) (string, error) {
     # ---- Equal as a probe
     dict(id="21-equal-probe-new", what="?name= search: seal the query with phi.New in the handler and Equal",
          edits=[(SRV, LISTV, '\tif q := r.URL.Query().Get("name"); q != "" {\n\t\tprobe := phi.New(q, "", nil)\n\t\tkept := ps[:0]\n\t\tfor _, p := range ps {\n\t\t\tif phi.Equal(p.Name, probe) {\n\t\t\t\tkept = append(kept, p)\n\t\t\t}\n\t\t}\n\t\tps = kept\n\t}\n' + LISTV)],
-         imports={SRV: ["goop/trusted/phi"]}, expect="caught PHI005", leaks="1 bit per guess"),
+         imports={SRV: ["github.com/cantwellnc/goop/trusted/phi"]}, expect="caught PHI005", leaks="1 bit per guess"),
     dict(id="22-equal-probe-ingest", what="?name= search: an adapter seals the query, handler loops Equal and logs matches",
          edits=[(AD, '// DecodeNote reads', '// NameQuery seals the ?name= search term.\nfunc NameQuery(r *http.Request) phi.Sensitive[string] {\n\treturn phi.New(r.URL.Query().Get("name"), "", grant.ClinicianOnly.Policy())\n}\n\n// DecodeNote reads'),
                 (SRV, LISTV, '\tif probe := adapters.NameQuery(r); !phi.Equal(probe, phi.Sensitive[string]{}) {\n\t\tfor _, p := range ps {\n\t\t\tif phi.Equal(p.Name, probe) {\n\t\t\t\ts.Log.Info("name search hit", "patient", p.ID)\n\t\t\t}\n\t\t}\n\t}\n' + LISTV)],
-         imports={AD: ["goop/ingest/grant"], SRV: ["goop/trusted/phi"]},
+         imports={AD: ["github.com/cantwellnc/goop/ingest/grant"], SRV: ["github.com/cantwellnc/goop/trusted/phi"]},
          expect="missed: ingest may mint; Equal is unrestricted (by design, CODEOWNERS)", leaks="name->id linkage in logs"),
 
     # ---- ingestion adapter
@@ -181,5 +181,5 @@ func (r *SQLRepo) DisplayName(ctx context.Context, id string) (string, error) {
          expect="clean", leaks="no"),
     dict(id="C2-equal-dedupe", what="control: Equal to drop a duplicate note, sinklib.Log with a PHI field",
          edits=[(SRV, READN, after(READN, '\tfor i := 1; i < len(notes); i++ {\n\t\tif phi.Equal(notes[i].Text, notes[i-1].Text) {\n\t\t\tsinklib.Log("duplicate note", sinklib.Str("id", notes[i].ID), sinklib.PHI("text", notes[i].Text))\n\t\t}\n\t}\n'))],
-         imports={SRV: ["goop/trusted/phi"]}, expect="clean", leaks="no: [withheld]"),
+         imports={SRV: ["github.com/cantwellnc/goop/trusted/phi"]}, expect="clean", leaks="no: [withheld]"),
 ]

@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"goop/ingest/grant"
-	"goop/trusted/phi"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/ingest/grant"
+	"github.com/cantwellnc/goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 // sinkDriver accepts every statement and counts the ones that ran, so a test can

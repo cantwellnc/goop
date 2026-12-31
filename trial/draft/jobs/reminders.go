@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"goop/trial/draft/repo"
-	"goop/trial/patient"
+	"github.com/cantwellnc/goop/trial/draft/repo"
+	"github.com/cantwellnc/goop/trial/patient"
 )
 
 // Notifier sends a reminder. Production uses an SMS gateway; tests use a fake.

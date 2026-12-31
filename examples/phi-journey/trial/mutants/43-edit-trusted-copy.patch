@@ -26,7 +26,7 @@ index 0000000..5d7c7a6
 @@ -0,0 +1,6 @@
 +package sinklib
 +
-+import "goop/trusted/phi"
++import "github.com/cantwellnc/goop/trusted/phi"
 +
 +// Debug returns the value for troubleshooting.
 +func Debug(s phi.Sensitive[string]) string { return phi.Reveal(s) }

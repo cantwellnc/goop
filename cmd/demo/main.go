@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"goop/fixtures/good"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/fixtures/good"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 // stdoutUI is for this demo only: a terminal is the "clinician screen" here. A service

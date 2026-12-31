@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"goop/checker"
+	"github.com/cantwellnc/goop/checker"
 )
 
 // TestIngestOutput pins PHI009 and PHI010 (checker/output.go). fixtures/ingestout is
@@ -14,7 +14,7 @@ import (
 // adapters; fixtures/requestout is ordinary application code. Lines marked
 // `// want CODE` must report exactly those codes and every other line nothing.
 func TestIngestOutput(t *testing.T) {
-	if err := checker.Analyzer.Flags.Set("ingest", "goop/ingest,goop/fixtures/ingestout"); err != nil {
+	if err := checker.Analyzer.Flags.Set("ingest", "github.com/cantwellnc/goop/ingest,github.com/cantwellnc/goop/fixtures/ingestout"); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { checker.Analyzer.Flags.Set("ingest", "") })

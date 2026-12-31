@@ -11,8 +11,8 @@ import (
 
 	"github.com/cantwellnc/goop/examples/phi-journey/internal/audit"
 	"github.com/cantwellnc/goop/examples/phi-journey/internal/journey"
-	"goop/trusted/phi"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 const minTokenLength = 16

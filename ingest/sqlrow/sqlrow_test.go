@@ -8,11 +8,11 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"goop/ingest/grant"
-	"goop/ingest/sqlrow"
-	"goop/ingest/sqlrow/example"
-	"goop/trusted/phi"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/ingest/grant"
+	"github.com/cantwellnc/goop/ingest/sqlrow"
+	"github.com/cantwellnc/goop/ingest/sqlrow/example"
+	"github.com/cantwellnc/goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 // Synthetic values. They are unmistakable so a substring check cannot pass by luck.

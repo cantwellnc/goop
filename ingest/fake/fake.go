@@ -3,7 +3,7 @@
 // per source system (EMR, FHIR) and be CODEOWNERS-protected.
 package fake
 
-import "goop/trusted/phi"
+import "github.com/cantwellnc/goop/trusted/phi"
 
 // Name wraps a patient name so only the clinician UI sees the real value.
 func Name(v string) phi.Sensitive[string] {

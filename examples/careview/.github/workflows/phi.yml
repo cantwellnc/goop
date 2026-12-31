@@ -22,12 +22,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      # While goop is consumed through a replace directive, check it out next to the
-      # service at a pinned revision, outside this repository, e.g.:
-      # - uses: actions/checkout@v4
-      #   with: { repository: cantwellnc/goop, ref: <pinned sha>, path: ../goop }
+      # goop is fetched at the version go.mod requires; no replace directive or checkout.
       - name: PHI gate (phicheck and phibaseline)
         env:
-          PHI_CANARY: internal/phicanary
+          PHI_CANARY: internal/phicanary # this service's canary, see docs/18-adoption.md
           BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
-        run: bash "$(go list -m -f '{{.Dir}}' goop)/ci/phi-gate.sh"
+        run: bash "$(go list -m -f '{{.Dir}}' github.com/cantwellnc/goop)/ci/phi-gate.sh"

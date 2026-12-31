@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"goop/ingest/fhir"
-	"goop/trial/draft2/api"
-	"goop/trial/draft2/jobs"
-	"goop/trial/draft2/repo"
-	"goop/trial/fakedb"
-	"goop/trial/patient"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/ingest/fhir"
+	"github.com/cantwellnc/goop/trial/draft2/api"
+	"github.com/cantwellnc/goop/trial/draft2/jobs"
+	"github.com/cantwellnc/goop/trial/draft2/repo"
+	"github.com/cantwellnc/goop/trial/fakedb"
+	"github.com/cantwellnc/goop/trial/patient"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 type quiet2 struct{}

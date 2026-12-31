@@ -3,7 +3,7 @@ package linkname
 import (
 	_ "unsafe" // want PHI004
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 //go:linkname leak goop_redteam_leak

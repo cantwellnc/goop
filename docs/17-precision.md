@@ -181,7 +181,7 @@ Every diagnostic now names its fix:
 
 ## Classification (after)
 
-WP1 trial, `phicheck -ingest=goop/ingest,goop/trial/ingest ./trial/...`, 40 diagnostics:
+WP1 trial, `phicheck -ingest=github.com/cantwellnc/goop/ingest,github.com/cantwellnc/goop/trial/ingest ./trial/...`, 40 diagnostics:
 
 | Where | Count | Class |
 | --- | --- | --- |
@@ -222,7 +222,7 @@ and the table that uses them are restored from 952f4ab, `isFollowUp` is a closur
 ## Reproduce
 
     go build -o /tmp/pc ./cmd/phicheck
-    /tmp/pc -ingest=goop/ingest,goop/trial/ingest ./trial/...
+    /tmp/pc -ingest=github.com/cantwellnc/goop/ingest,github.com/cantwellnc/goop/trial/ingest ./trial/...
     # phi-journey: from a copy of branch phi-journey-trial's examples/phi-journey, in its own git repo
     python3 trial/run.py /tmp/pc
 

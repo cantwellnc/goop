@@ -9,7 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 type Field struct{ k, v string }

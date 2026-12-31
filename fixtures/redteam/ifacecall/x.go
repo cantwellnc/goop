@@ -8,8 +8,8 @@ package ifacecall
 import (
 	"fmt"
 
-	"goop/fixtures/redteam/ifacecall/testdata/ext"
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/fixtures/redteam/ifacecall/testdata/ext"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 type sender interface {

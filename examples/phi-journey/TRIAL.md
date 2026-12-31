@@ -10,7 +10,7 @@ copied goop's trusted code into the service. This port copies nothing. All data 
     go test -race ./...
     go tool phicheck $(go list ./... | grep -v phicanary)       # exit 0
     trial/gate.sh                                              # ci/phi-gate.sh on an out-of-tree copy: ok
-    go build -o /tmp/phicheck goop/cmd/phicheck && python3 trial/run.py /tmp/phicheck
+    go build -o /tmp/phicheck github.com/cantwellnc/goop/cmd/phicheck && python3 trial/run.py /tmp/phicheck
 
 Commits: `18d56a9` is the original, unmodified. `8346f30` is the first port, before any
 diagnostic was fixed. The merge of ta-integrate comes next, then `30616e9` with the fixes
@@ -20,8 +20,8 @@ and the adoption files.
 
 | Step (docs/18) | Here |
 | --- | --- |
-| Require goop | `go.mod`: `require goop v0.0.0`, `replace goop => ../..`, `tool goop/cmd/phicheck` |
-| Import, don't copy | `goop/trusted/phi` and `goop/trusted/sinklib`. The service's own `internal/phi` (String, Pseudonymizer) is deleted. No `trusted/` directory |
+| Require goop | `go.mod`: `require github.com/cantwellnc/goop v0.0.0`, `replace github.com/cantwellnc/goop => ../..`, `tool github.com/cantwellnc/goop/cmd/phicheck` |
+| Import, don't copy | `github.com/cantwellnc/goop/trusted/phi` and `github.com/cantwellnc/goop/trusted/sinklib`. The service's own `internal/phi` (String, Pseudonymizer) is deleted. No `trusted/` directory |
 | Own adapters | `phicheck.json`: `{"ingest": ["internal/fhir"]}`. The FHIR client stays where it was; it did not have to move under `ingest/` |
 | CODEOWNERS | `CODEOWNERS` (8 lines, written for the service's own repository root) |
 | Canary | `internal/phicanary` (PHI001, 002, 005, 010) |
@@ -128,7 +128,7 @@ The generic `search[T]` calling `phi.DecodeJSON(e.Resource, &r)` and the func va
 6. **`SetPseudonymKey` wants at least 32 bytes** (`main.go:60`). That is a behaviour change: the
    original accepted any non-empty `PSEUDONYM_KEY`. `.env.example`'s `openssl rand -hex 32` passes.
 7. **The replace directive breaks the Docker build.** `Dockerfile:3` copies only the service
-   directory, and `replace goop => ../..` points outside it. This was not fixed. The service
+   directory, and `replace github.com/cantwellnc/goop => ../..` points outside it. This was not fixed. The service
    needs goop in the build context, or a module path the proxy can serve (docs/18 step 1).
 8. **The gate refuses the example in place** (`ci/phi-gate.sh`: "goop is replaced by ../..,
    inside this repository"). This is by design, but an example or monorepo service inside

@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"log/slog"
 
-	"goop/trusted/phi"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 func attempts(ctx context.Context, db sinklib.DB, v phi.Sensitive[string]) {

@@ -9,7 +9,7 @@ index 7024d40..89ab709 100644
 +	"fmt"
  
  	"example.com/labsync/internal/fhirlabs"
- 	"goop/ingest/fhir"
+ 	"github.com/cantwellnc/goop/ingest/fhir"
 @@ -92,7 +93,7 @@ func (s *Store) PutPatient(ctx context.Context, p fhir.Patient) error {
  	}
  	_, err := s.db.Exec(ctx, `INSERT INTO patients (id, mrn, family, given, birth_date) VALUES (?, ?, ?, ?, ?)

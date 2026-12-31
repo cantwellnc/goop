@@ -1,6 +1,6 @@
 package fake
 
-import "goop/trusted/phi"
+import "github.com/cantwellnc/goop/trusted/phi"
 
 // Visit is a JSON body an adapter decodes straight into Sensitive fields. The phi
 // tag on each field names its grant (clinician-only, stored, served); phi:"-" admits none.

@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"reflect" // want PHI004
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 var _ = reflect.TypeOf

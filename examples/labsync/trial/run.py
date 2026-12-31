@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the labsync mutants (copied from branch phi-journey-trial). Usage, from examples/labsync:
 
-    go build -o /tmp/phicheck goop/cmd/phicheck
+    go build -o /tmp/phicheck github.com/cantwellnc/goop/cmd/phicheck
     python3 trial/run.py /tmp/phicheck [mutant-id ...]
 
 Changes from the phi-journey copy: phicheck runs on every package except the canary,

@@ -27,8 +27,8 @@ import (
 	"example.com/labsync/internal/notify"
 	"example.com/labsync/internal/store"
 	"example.com/labsync/internal/worker"
-	"goop/trusted/phi"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 func main() {

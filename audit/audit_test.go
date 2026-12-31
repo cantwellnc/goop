@@ -17,12 +17,12 @@ import (
 	"strings"
 	"testing"
 
-	"goop/checker"
-	"goop/ingest/fhir"
-	"goop/ingest/grant"
-	"goop/ingest/sqlrow"
-	"goop/trusted/phi"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/checker"
+	"github.com/cantwellnc/goop/ingest/fhir"
+	"github.com/cantwellnc/goop/ingest/grant"
+	"github.com/cantwellnc/goop/ingest/sqlrow"
+	"github.com/cantwellnc/goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 const secret = "Zebediah Quux-Synthetic"
@@ -85,7 +85,7 @@ func TestFixedW3_QueryRowsReported(t *testing.T) {
 // compares the number of diagnostics per code.
 func wantCodes(t *testing.T, dir string, want map[string]int) {
 	t.Helper()
-	ds, err := checker.CheckDir(token.NewFileSet(), dir, "goop/audit/"+dir, "goop")
+	ds, err := checker.CheckDir(token.NewFileSet(), dir, "github.com/cantwellnc/goop/audit/"+dir, "github.com/cantwellnc/goop")
 	if err != nil {
 		t.Fatal(err)
 	}

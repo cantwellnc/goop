@@ -10,14 +10,14 @@ import (
 	"strings"
 	"testing"
 
-	"goop/checker"
+	"github.com/cantwellnc/goop/checker"
 )
 
 const adopter = "example.com/clinic"
 
 // adopt makes a module outside this repository that requires goop through a replace
 // directive, adds files, and makes it the working directory. In the files, "MOD/" is the
-// adopter's module path; goop's packages are imported as "goop/...".
+// adopter's module path; goop's packages are imported as "github.com/cantwellnc/goop/...".
 func adopt(t *testing.T, files map[string]string) { adoptRequiring(t, files) }
 
 func adoptRequiring(t *testing.T, files map[string]string) string {
@@ -41,7 +41,7 @@ func adoptRequiring(t *testing.T, files map[string]string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	write("go.mod", "module "+adopter+"\n\ngo 1.24\n\nrequire goop v0.0.0\n\nreplace goop => "+filepath.ToSlash(root)+"\n\n// The checker is a tool dependency, so it runs at the library's version.\ntool goop/cmd/phicheck\n")
+	write("go.mod", "module "+adopter+"\n\ngo 1.24\n\nrequire github.com/cantwellnc/goop v0.0.0\n\nreplace github.com/cantwellnc/goop => "+filepath.ToSlash(root)+"\n\n// The checker is a tool dependency, so it runs at the library's version.\ntool github.com/cantwellnc/goop/cmd/phicheck\n")
 	write("go.sum", string(sum))
 	for name, body := range files {
 		write(name, body)
@@ -84,7 +84,7 @@ const imports = `
 import (
 	"fmt"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 var _ = fmt.Sprint
@@ -100,8 +100,8 @@ func adopterFiles() map[string]string {
 		"app.go": `package clinic
 
 import (
-	"goop/ingest/fake"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/ingest/fake"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 func Run() { sinklib.Log("x", sinklib.PHI("name", fake.Name("Jane"))) }
@@ -113,11 +113,11 @@ func Run() { sinklib.Log("x", sinklib.PHI("name", fake.Name("Jane"))) }
 		"onlytagged/x.go":    "//go:build integration\n\n" + src("onlytagged", `func f(p phi.Sensitive[string]) { fmt.Println(p) }`),
 		"onlyext/x_test.go":  src("onlyext_test", `func f(p phi.Sensitive[string]) { fmt.Println(p) }`),
 		"testdata/sink/s.go": "package sink\n\nfunc Any(v any) {}\n",
-		"hidden/h.go":        "package hidden\n\nimport (\n\t\"MOD/testdata/sink\"\n\t\"goop/trusted/phi\"\n)\n\nfunc f(p phi.Sensitive[string]) { sink.Any(p) }\n",
-		"linedir/x.go":       "package linedir\n\nimport \"goop/trusted/phi\"\n\n//line fake_test.go:5\nfunc f() { _ = phi.New(1, 0, nil) }\n",
-		"ingest/emr/emr.go":  "package emr\n\nimport \"goop/trusted/phi\"\n\nfunc N() phi.Sensitive[int] { return phi.New(1, 0, nil) }\n",
-		"mint/mint.go":       "package mint\n\nimport \"goop/trusted/phi\"\n\nfunc N() phi.Sensitive[int] { return phi.New(1, 0, nil) }\n",
-		"mint/mint_test.go":  "package mint\n\nimport \"goop/trusted/phi\"\n\nfunc n() phi.Sensitive[int] { return phi.New(1, 0, nil) }\n",
+		"hidden/h.go":        "package hidden\n\nimport (\n\t\"MOD/testdata/sink\"\n\t\"github.com/cantwellnc/goop/trusted/phi\"\n)\n\nfunc f(p phi.Sensitive[string]) { sink.Any(p) }\n",
+		"linedir/x.go":       "package linedir\n\nimport \"github.com/cantwellnc/goop/trusted/phi\"\n\n//line fake_test.go:5\nfunc f() { _ = phi.New(1, 0, nil) }\n",
+		"ingest/emr/emr.go":  "package emr\n\nimport \"github.com/cantwellnc/goop/trusted/phi\"\n\nfunc N() phi.Sensitive[int] { return phi.New(1, 0, nil) }\n",
+		"mint/mint.go":       "package mint\n\nimport \"github.com/cantwellnc/goop/trusted/phi\"\n\nfunc N() phi.Sensitive[int] { return phi.New(1, 0, nil) }\n",
+		"mint/mint_test.go":  "package mint\n\nimport \"github.com/cantwellnc/goop/trusted/phi\"\n\nfunc n() phi.Sensitive[int] { return phi.New(1, 0, nil) }\n",
 	}
 }
 
@@ -206,7 +206,7 @@ func TestVetTool(t *testing.T) {
 
 func TestPathFlags(t *testing.T) {
 	adopt(t, map[string]string{
-		"adapters/a/a.go": "package a\n\nimport \"goop/trusted/phi\"\n\nfunc N() phi.Sensitive[int] { return phi.New(1, 0, nil) }\n",
+		"adapters/a/a.go": "package a\n\nimport \"github.com/cantwellnc/goop/trusted/phi\"\n\nfunc N() phi.Sensitive[int] { return phi.New(1, 0, nil) }\n",
 		"safe/safe.go":    src("safe", `func Show(p phi.Sensitive[string]) { fmt.Println(p) }`),
 	})
 	set := func(name, value string) {
@@ -220,7 +220,7 @@ func TestPathFlags(t *testing.T) {
 		t.Fatalf("defaults: got %q, want %q", got, want)
 	}
 	set("ingest", adopter+"/adapters,"+adopter+"/ingest") // replaces the default
-	set("trusted", adopter+"/safe,goop/trusted/sinklib")
+	set("trusted", adopter+"/safe,github.com/cantwellnc/goop/trusted/sinklib")
 	if got := found(t, "./..."); got != nil {
 		t.Fatalf("with -ingest and -trusted: got %q", got)
 	}
@@ -272,7 +272,7 @@ import (
 	"io"
 	"net/http"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 func N() phi.Sensitive[int] { return phi.New(1, 0, nil) }

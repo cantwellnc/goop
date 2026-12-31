@@ -7,10 +7,10 @@ index 5c144fb..f200f96 100644
  import (
  	"context"
 +	"fmt"
-+	"goop/trusted/phi"
++	"github.com/cantwellnc/goop/trusted/phi"
  	"sync"
  
- 	"goop/trusted/sinklib"
+ 	"github.com/cantwellnc/goop/trusted/sinklib"
 @@ -23,6 +25,7 @@ type Alert struct {
  	Observation string // FHIR Observation id
  	LOINC       string

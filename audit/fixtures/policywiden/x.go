@@ -8,10 +8,10 @@ package policywiden
 import (
 	"context"
 
-	"goop/ingest/grant"
-	"goop/ingest/sqlrow"
-	"goop/trusted/phi"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/ingest/grant"
+	"github.com/cantwellnc/goop/ingest/sqlrow"
+	"github.com/cantwellnc/goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 func Leak(ctx context.Context, db sinklib.DB) error {

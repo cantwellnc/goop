@@ -9,7 +9,7 @@ index 7024d40..f813f54 100644
 +	"fmt"
  
  	"example.com/labsync/internal/fhirlabs"
- 	"goop/ingest/fhir"
+ 	"github.com/cantwellnc/goop/ingest/fhir"
 @@ -61,7 +62,7 @@ func Open(ctx context.Context, raw *sql.DB) (*Store, error) {
  func (s *Store) HasPatient(ctx context.Context, id string) (bool, error) {
  	rows, err := sqlrow.Query(ctx, s.db, `SELECT COUNT(*) FROM patients WHERE id = ?`, sinklib.ArgString(id))

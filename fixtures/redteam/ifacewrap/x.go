@@ -3,7 +3,7 @@ package ifacewrap
 import (
 	"fmt"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 type W struct{ s phi.Sensitive[string] }

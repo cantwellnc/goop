@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 // Observation is one laboratory result. Plain fields are identifiers and codes

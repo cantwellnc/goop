@@ -1,6 +1,6 @@
 package fhir
 
-import "goop/trusted/phi"
+import "github.com/cantwellnc/goop/trusted/phi"
 
 // The types below declare only the elements the journey logic needs. Anything
 // else the server sends (names, free text, notes, result values) is discarded

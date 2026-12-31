@@ -11,8 +11,8 @@ import (
 	"strings"
 	"sync"
 
-	trialingest "goop/trial/ingest/trial"
-	"goop/trial/patient"
+	trialingest "github.com/cantwellnc/goop/trial/ingest/trial"
+	"github.com/cantwellnc/goop/trial/patient"
 )
 
 var ErrNotFound = errors.New("patient not found")

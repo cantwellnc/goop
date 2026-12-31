@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"example.com/careview/internal/chart"
-	"goop/ingest/grant"
-	"goop/ingest/sqlrow"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/ingest/grant"
+	"github.com/cantwellnc/goop/ingest/sqlrow"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 // ErrNotFound is returned when no patient has the requested id.

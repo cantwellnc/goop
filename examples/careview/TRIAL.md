@@ -22,7 +22,7 @@ validation errors with fixed texts, and a repository behind `type PatientRepo in
     go tool phicheck $(go list ./... | grep -v phicanary)    # exit 0
     go tool phicheck ./...                                   # exit 1: the canary's 8 lines only
     bash trial/gate.sh                                       # ci/phi-gate.sh on a copy outside goop
-    go build -o /tmp/phicheck goop/cmd/phicheck && python3 trial/run.py /tmp/phicheck
+    go build -o /tmp/phicheck github.com/cantwellnc/goop/cmd/phicheck && python3 trial/run.py /tmp/phicheck
 
 Size: 617 non-blank, non-comment lines of Go outside tests and the canary (750 with comments
 and blank lines), 291 lines of tests and a 26-line canary.
@@ -185,7 +185,7 @@ canary lines filtered out. The numbers below are against the merged checker (365
 
 Each gap has a minimal repro. None was fixed here; goop's code is unchanged.
 
-1. **The gate cannot run on an example inside goop's repository.** `replace goop => ../..` is
+1. **The gate cannot run on an example inside goop's repository.** `replace github.com/cantwellnc/goop => ../..` is
    inside the git top level, so `ci/phi-gate.sh:41` refuses:
 
        cd examples/careview && PHI_CANARY=internal/phicanary BASE_REF= bash ../../ci/phi-gate.sh
@@ -195,10 +195,10 @@ Each gap has a minimal repro. None was fixed here; goop's code is unchanged.
    the replace at goop's absolute path and then runs the gate, which passes. Examples in goop
    need either that wrapper or a gate flag that knows it is running in goop itself.
 2. **`go vet -vettool` breaks when a service's dependencies upgrade `golang.org/x/tools`.**
-   `modernc.org/libc` requires x/tools v0.52.0. The `tool goop/cmd/phicheck` route therefore
+   `modernc.org/libc` requires x/tools v0.52.0. The `tool github.com/cantwellnc/goop/cmd/phicheck` route therefore
    builds phicheck at v0.52.0, not goop's v0.42.0, and under Go 1.26.2:
 
-       go build -o /tmp/pc goop/cmd/phicheck && go vet -vettool=/tmp/pc ./...
+       go build -o /tmp/pc github.com/cantwellnc/goop/cmd/phicheck && go vet -vettool=/tmp/pc ./...
        # internal/store/store.go:7:2: could not import context (no package vetx file for "context")
 
    A phicheck built inside goop (v0.42.0) works on the same packages. The standalone command

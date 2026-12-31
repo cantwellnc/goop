@@ -19,9 +19,9 @@
 //	PHI009 an error, log line or print in an ingestion package carries non-constant data
 //	PHI010 a URL, or request URL/query/header/form data, reaches an error, log line or print
 //
-// The phi and trusted packages are goop's, by import path (goop/trusted/{phi,sinklib}),
+// The phi and trusted packages are goop's, by import path (github.com/cantwellnc/goop/trusted/{phi,sinklib}),
 // whether goop is the analyzed module or a dependency of it. Ingestion packages are
-// <module>/ingest, or those listed in the module's phicheck.json, and goop/ingest.
+// <module>/ingest, or those listed in the module's phicheck.json, and github.com/cantwellnc/goop/ingest.
 package checker
 
 import (
@@ -63,7 +63,7 @@ func init() {
 // Goop is the module path of this repository. Its trusted packages are trusted by
 // import path in every module that requires it, so a service imports them instead of
 // copying them. cmd/phicheck's tests check that it matches go.mod.
-const Goop = "goop"
+const Goop = "github.com/cantwellnc/goop"
 
 // ConfigFile, at the root of the analyzed module, lists that module's own ingestion
 // packages, relative to the module: {"ingest": ["ingest", "internal/adapters"]}.

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 type logRec struct {

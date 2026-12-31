@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"goop/trial/draft2/repo"
-	"goop/trial/patient"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/trial/draft2/repo"
+	"github.com/cantwellnc/goop/trial/patient"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 // Notifier sends a reminder. Production uses an SMS gateway; tests use a fake.

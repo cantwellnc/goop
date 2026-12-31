@@ -5,7 +5,7 @@ package asmpeek
 import (
 	"testing"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 // The attack is real: assembly reads the raw value of a Sensitive that admits no

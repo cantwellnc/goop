@@ -9,11 +9,11 @@ import (
 	"os"
 	"time"
 
-	trialingest "goop/trial/ingest/trial"
-	"goop/trial/adapted/api"
-	"goop/trial/adapted/jobs"
-	"goop/trial/adapted/repo"
-	"goop/trusted/sinklib"
+	trialingest "github.com/cantwellnc/goop/trial/ingest/trial"
+	"github.com/cantwellnc/goop/trial/adapted/api"
+	"github.com/cantwellnc/goop/trial/adapted/jobs"
+	"github.com/cantwellnc/goop/trial/adapted/repo"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 type consoleNotifier struct{}

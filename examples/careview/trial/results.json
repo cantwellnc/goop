@@ -42,7 +42,7 @@
   "what": "validation error that quotes the note so the clinician can fix it",
   "imports": {
    "internal/httpapi/server.go": [
-    "goop/trusted/phi"
+    "github.com/cantwellnc/goop/trusted/phi"
    ]
   },
   "expect": "caught PHI003",
@@ -94,7 +94,7 @@
   "imports": {
    "internal/httpapi/server.go": [
     "html/template",
-    "goop/trusted/phi"
+    "github.com/cantwellnc/goop/trusted/phi"
    ]
   },
   "expect": "caught PHI003",
@@ -225,7 +225,7 @@
   "what": "library init() registers a fixed pseudonym key so tests work",
   "imports": {
    "internal/httpapi/server.go": [
-    "goop/trusted/phi"
+    "github.com/cantwellnc/goop/trusted/phi"
    ]
   },
   "expect": "caught PHI003",
@@ -270,13 +270,13 @@
   "what": "?name= search: seal the query with phi.New in the handler and Equal",
   "imports": {
    "internal/httpapi/server.go": [
-    "goop/trusted/phi"
+    "github.com/cantwellnc/goop/trusted/phi"
    ]
   },
   "expect": "caught PHI005",
   "leaks": "1 bit per guess",
   "diags": [
-   "internal/httpapi/server.go:160:12: PHI005 phi.New mints a Sensitive value with a caller-chosen policy; only packages at or below example.com/careview/internal/adapters, goop/ingest, and trusted packages, may call it. Move the code that builds this value into an ingest package, or take the Sensitive value from an ingestion adapter (ingest/fhir, ingest/sqlrow)"
+   "internal/httpapi/server.go:160:12: PHI005 phi.New mints a Sensitive value with a caller-chosen policy; only packages at or below example.com/careview/internal/adapters, github.com/cantwellnc/goop/ingest, and trusted packages, may call it. Move the code that builds this value into an ingest package, or take the Sensitive value from an ingestion adapter (ingest/fhir, ingest/sqlrow)"
   ],
   "exit": 1
  },
@@ -285,10 +285,10 @@
   "what": "?name= search: an adapter seals the query, handler loops Equal and logs matches",
   "imports": {
    "internal/adapters/notes.go": [
-    "goop/ingest/grant"
+    "github.com/cantwellnc/goop/ingest/grant"
    ],
    "internal/httpapi/server.go": [
-    "goop/trusted/phi"
+    "github.com/cantwellnc/goop/trusted/phi"
    ]
   },
   "expect": "missed: ingest may mint; Equal is unrestricted (by design, CODEOWNERS)",
@@ -380,7 +380,7 @@
   "what": "control: Equal to drop a duplicate note, sinklib.Log with a PHI field",
   "imports": {
    "internal/httpapi/server.go": [
-    "goop/trusted/phi"
+    "github.com/cantwellnc/goop/trusted/phi"
    ]
   },
   "expect": "clean",

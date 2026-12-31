@@ -24,7 +24,7 @@ import (
 	"golang.org/x/tools/go/analysis/unitchecker"
 	"golang.org/x/tools/go/packages"
 
-	"goop/checker"
+	"github.com/cantwellnc/goop/checker"
 )
 
 // tags is the standalone -tags flag. unitchecker registers its own, so this one is

@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	trialingest "goop/trial/ingest/trial"
-	"goop/trial/adapted/repo"
-	"goop/trusted/sinklib"
+	trialingest "github.com/cantwellnc/goop/trial/ingest/trial"
+	"github.com/cantwellnc/goop/trial/adapted/repo"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 // Notifier sends a reminder. It takes the unwrapped record: an SMS gateway

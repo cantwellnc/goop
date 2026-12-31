@@ -3,7 +3,7 @@ package shadow
 import (
 	stdfmt "fmt"
 
-	fmt "goop/trusted/phi"
+	fmt "github.com/cantwellnc/goop/trusted/phi"
 )
 
 type P struct{ N fmt.Sensitive[string] }

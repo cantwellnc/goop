@@ -3,7 +3,7 @@ package retype
 import (
 	"fmt"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 // A defined type with the same underlying struct drops phi.Sensitive's methods

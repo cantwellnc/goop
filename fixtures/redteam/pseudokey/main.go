@@ -7,7 +7,7 @@ import (
 	"crypto/rand"
 	"os"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 const devKey = "0123456789abcdef0123456789abcdef"

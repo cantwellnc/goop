@@ -3,7 +3,7 @@
 phi-journey-trial); the one change is that the canary's deliberate violations are dropped
 from each result. Usage, from examples/careview:
 
-    go build -o /tmp/phicheck goop/cmd/phicheck
+    go build -o /tmp/phicheck github.com/cantwellnc/goop/cmd/phicheck
     python3 trial/run.py /tmp/phicheck [mutant-id ...]
 
 For each mutant: apply it, require `go build ./...` and `go vet ./...` to pass, run

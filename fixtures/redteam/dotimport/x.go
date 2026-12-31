@@ -3,7 +3,7 @@ package dotimport
 import (
 	"fmt"
 
-	. "goop/trusted/phi"
+	. "github.com/cantwellnc/goop/trusted/phi"
 )
 
 type P struct{ N Sensitive[string] }

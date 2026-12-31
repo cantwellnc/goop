@@ -4,12 +4,11 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 // Entries for the library API of docs/16-library-api.md. They extend the tables in
@@ -53,7 +52,7 @@ func (c *checker) phiTags(st *ast.StructType) {
 		if err != nil {
 			continue
 		}
-		v, ok := reflect.StructTag(raw).Lookup("phi")
+		v, ok := tagLookup(raw, "phi")
 		if !ok || v == "-" || slices.Contains(phi.GrantNames(), v) {
 			continue
 		}
@@ -164,4 +163,27 @@ func (c *checker) isPhiFunc(fun ast.Expr, name string) bool {
 	}
 	fn, ok := c.info.Uses[id].(*types.Func)
 	return ok && fn.Name() == name && fn.Pkg() != nil && fn.Pkg().Path() == c.phi
+}
+
+// tagLookup is reflect.StructTag.Lookup without reflect, which the checker's own PHI004
+// forbids outside trusted packages: the conventional `key:"value" key:"value"` form.
+func tagLookup(tag, key string) (string, bool) {
+	for tag != "" {
+		tag = strings.TrimLeft(tag, " ")
+		i := strings.IndexByte(tag, ':')
+		if i <= 0 || i+1 >= len(tag) || tag[i+1] != '"' || strings.ContainsAny(tag[:i], " \"") {
+			return "", false
+		}
+		name := tag[:i]
+		q, err := strconv.QuotedPrefix(tag[i+1:])
+		if err != nil {
+			return "", false
+		}
+		tag = tag[i+1+len(q):]
+		if name == key {
+			v, err := strconv.Unquote(q)
+			return v, err == nil
+		}
+	}
+	return "", false
 }

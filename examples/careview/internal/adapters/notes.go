@@ -8,7 +8,7 @@ import (
 	"io"
 	"net/http"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 // MaxNoteBytes caps a note request body. It is also the only length check on the

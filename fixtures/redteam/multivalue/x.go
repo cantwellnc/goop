@@ -3,7 +3,7 @@ package multivalue
 import (
 	"fmt"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 type P struct{ N phi.Sensitive[string] }

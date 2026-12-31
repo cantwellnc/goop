@@ -5,7 +5,7 @@
 // now reports the .s file and the body-less declaration (PHI004).
 package asmpeek
 
-import "goop/trusted/phi"
+import "github.com/cantwellnc/goop/trusted/phi"
 
 // peek reads the argument words of a Sensitive directly (written for the old layout
 // v,def,allow; now a single closure pointer, see peek_arm64.s).

@@ -1,4 +1,4 @@
-module goop
+module github.com/cantwellnc/goop
 
 go 1.24.0
 

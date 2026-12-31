@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 func TestJSONValueShapes(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 // Event is one audit line.

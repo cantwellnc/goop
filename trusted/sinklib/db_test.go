@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"goop/trusted/phi"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 const secret = "Qrs Synthetic-Secret"

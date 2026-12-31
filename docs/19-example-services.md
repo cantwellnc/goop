@@ -30,13 +30,15 @@ strings in ingest errors (PHI009) and request data in output (PHI010).
    and logged, input echoed in a validation error, a PHI column read with `sqlrow.String`, a
    name stored in a plain column, plain fields added to an ingest result. This is most of the
    misses in all three services. Service tests caught some; nothing structural does.
-2. **`phi:` tags name sinks, not grants.** `phi:"log"` plus `sinklib.Log` prints cleartext at
-   exit 0; a misspelt tag fails only at run time; tags can drift from the grant used on read
-   back. Fix: tags name a grant from `ingest/grant`, checked statically.
+2. **`phi:` tags named sinks, not grants** (fixed after these trials). `phi:"log"` plus
+   `sinklib.Log` printed cleartext at exit 0 and a misspelt tag failed only at run time. Tags
+   now name a reviewed grant and phicheck rejects any other value (PHI005); phi-journey
+   mutants 53 and 55 are now caught. A removed tag (54) is still a run-time error.
 3. **Ingest error types are trusted.** Fields filled from input in a struct literal, or a body
    kept in a field, pass PHI009. The suggested PHI009 fix is the shape that hides leaks.
-4. **Declassifier misuse.** `Pseudonym` of low-cardinality values (a lab band), a hard-coded
-   fallback key, `Equal` used to link records by plain id.
+4. **Declassifier misuse.** `Pseudonym` of low-cardinality values (a lab band) and `Equal` used
+   to link records by plain id still pass. A hard-coded or fallback pseudonym key is now PHI003
+   (phi-journey mutant 51).
 5. **Control flow.** A route without auth, responding before the audit write.
 
 ## Library and tooling gaps
@@ -52,5 +54,6 @@ strings in ingest errors (PHI009) and request data in output (PHI010).
   command works.
 - `ci/phi-gate.sh` refuses an in-repo `replace`, so the examples pass only via
   `trial/gate.sh`, which copies them out of the tree. Under `go.work` that check is skipped.
-- The module path `goop` has no dot, so the Go proxy cannot serve it; `replace` also breaks
-  the phi-journey Docker build.
+- The module is now `github.com/cantwellnc/goop`, so services can `go get` it; the examples
+  keep `replace ../..` because they live in goop's repository, which still breaks the
+  phi-journey Docker build.

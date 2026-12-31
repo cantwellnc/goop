@@ -6,7 +6,7 @@ index d4600a0..504b1fe 100644
  	"context"
  	"crypto/rand"
  	"errors"
-+	"goop/trusted/sinklib"
++	"github.com/cantwellnc/goop/trusted/sinklib"
  	"io"
  	"log/slog"
  	"net/http"

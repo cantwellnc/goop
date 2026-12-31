@@ -4,13 +4,13 @@
 for laboratory Observations, fetches each new subject's Patient, keeps both in SQLite through
 goop's database sink, reads stored results back through `ingest/sqlrow` to detect changes, and
 sends an alert through a `Notifier` interface when a result is abnormal. All data is synthetic.
-Go 1.26.2, darwin/arm64, `modernc.org/sqlite` (pure Go). The checker is `goop/cmd/phicheck` at
+Go 1.26.2, darwin/arm64, `modernc.org/sqlite` (pure Go). The checker is `github.com/cantwellnc/goop/cmd/phicheck` at
 `ta-integrate` 365cb15, which includes the precision changes in docs/17. That build ran every
 measurement here, so there is no before/after split.
 
 | Package | Role | Lines (non-blank, non-comment) |
 | --- | --- | --- |
-| `internal/fhirlabs` | ingestion adapter (listed in `phicheck.json`): HTTP, retries, bundle paging, Observation decode, Patient via `goop/ingest/fhir` | 376 |
+| `internal/fhirlabs` | ingestion adapter (listed in `phicheck.json`): HTTP, retries, bundle paging, Observation decode, Patient via `github.com/cantwellnc/goop/ingest/fhir` | 376 |
 | `internal/store` | `sinklib.DB` writes, `sqlrow` reads | 116 |
 | `internal/worker` | sync loop, change detection, alerting, backoff | 123 |
 | `internal/notify` | `Notifier`, PHI-free `Alert`, log and test notifiers | 40 |
@@ -120,7 +120,7 @@ is no longer with `sinklib.Arg` and `sqlrow.Col` than it would be with plain `da
 | F9 | `sqlrow.PHIString` fails on NULL, so optional PHI columns need `COALESCE`. And `ArgPHI` of a zero `Sensitive` is denied, so the writer maps zero to `ArgNull` with `phi.Equal(s, zero)`. | `ingest/sqlrow/sqlrow.go:95`; `store.go:77`, `store.go:112` |
 | F10 | The doc comment on `SetPseudonymKey` says "start-up code (cmd/ or services/)". The rule is `package main`. | `trusted/phi/compare.go:46` |
 | F11 | `modernc.org/sqlite` v1.64 needs go 1.26, and `go mod tidy` raised the service's `go` line from goop's 1.24. Harmless, but the version a service picks is not goop's. | `go.mod` |
-| F12 | `ci/phi-gate.sh` refuses `replace goop => ../..`, which is correct, because it is inside the repository. So an example inside goop's repository cannot run the gate in place. I ran it from a copy outside the repository with an absolute replace. | `ci/phi-gate.sh:40` |
+| F12 | `ci/phi-gate.sh` refuses `replace github.com/cantwellnc/goop => ../..`, which is correct, because it is inside the repository. So an example inside goop's repository cannot run the gate in place. I ran it from a copy outside the repository with an absolute replace. | `ci/phi-gate.sh:40` |
 | F13 | docs/17 allows passing a `Sensitive` through a module-local interface, so `Notifier.Notify(ctx, Alert{Subject: s})` is now clean (control C2). But no implementation can deliver it to a pager (no `Reveal`, no sink), so the permission does not help notifications. | G1 |
 
 ## 4. Mutation results
@@ -128,7 +128,7 @@ is no longer with `sinklib.Arg` and `sqlrow.Col` than it would be with plain `da
 `trial/run.py` and `trial/mutants.py` were copied from branch `phi-journey-trial`. In the copy,
 the canary is excluded and `go test ./...` runs as well. Results are in `trial/results.md` and
 `trial/results.json`, and each patch is in `trial/mutants/`. To reproduce:
-`go build -o /tmp/phicheck goop/cmd/phicheck && python3 trial/run.py /tmp/phicheck`.
+`go build -o /tmp/phicheck github.com/cantwellnc/goop/cmd/phicheck && python3 trial/run.py /tmp/phicheck`.
 
 | Mutant | Leak | Checker | Tests |
 | --- | --- | --- | --- |

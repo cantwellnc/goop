@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"time"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 // Arg is one bound parameter of a SQL statement: a plain value or a PHI value. Its

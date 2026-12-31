@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/cantwellnc/goop/examples/phi-journey/internal/fhir"
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 func ref(s string) fhir.Reference { return fhir.Reference{Reference: s} }

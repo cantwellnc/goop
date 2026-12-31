@@ -4,7 +4,7 @@
 # Run it from the module root. A service runs goop's copy, at the version its go.mod
 # requires, so the gate cannot be edited in the service's own repository:
 #
-#   bash "$(go list -m -f '{{.Dir}}' goop)/ci/phi-gate.sh"
+#   bash "$(go list -m -f '{{.Dir}}' github.com/cantwellnc/goop)/ci/phi-gate.sh"
 #
 # Environment:
 #   PHI_CANARY   module-relative directory of deliberate violations (required)
@@ -32,9 +32,9 @@ module=$(go list -m)
 # goop must come from outside this repository: a replace directive pointing into it, or a
 # vendored copy that differs from the module, would let a change edit the trusted code
 # that the checker does not look at.
-if [[ $module != goop ]]; then
+if [[ $module != github.com/cantwellnc/goop ]]; then
 	top=$(cd "$(git rev-parse --show-toplevel)" && pwd -P)
-	replace=$(go list -m -f '{{with .Replace}}{{.Path}}{{end}}' goop)
+	replace=$(go list -m -f '{{with .Replace}}{{.Path}}{{end}}' github.com/cantwellnc/goop)
 	if [[ -n $replace && -d $replace ]]; then
 		real=$(cd "$replace" && pwd -P)
 		case "$real/" in "$top/"*)
@@ -43,19 +43,19 @@ if [[ $module != goop ]]; then
 			;;
 		esac
 	fi
-	if [[ -d vendor/goop ]]; then
+	if [[ -d vendor/github.com/cantwellnc/goop ]]; then
 		go mod vendor -o "$tmp/vendor"
-		if ! diff -r vendor/goop "$tmp/vendor/goop" >/dev/null; then
-			echo "phi-gate: vendor/goop differs from the goop module this go.mod requires" >&2
+		if ! diff -r vendor/github.com/cantwellnc/goop "$tmp/vendor/goop" >/dev/null; then
+			echo "phi-gate: vendor/github.com/cantwellnc/goop differs from the goop module this go.mod requires" >&2
 			exit 1
 		fi
 	fi
-	echo "phi-gate: using $(go list -m -f '{{.Path}} {{.Version}}{{with .Replace}} => {{.Path}}{{end}}' goop)"
+	echo "phi-gate: using $(go list -m -f '{{.Path}} {{.Version}}{{with .Replace}} => {{.Path}}{{end}}' github.com/cantwellnc/goop)"
 fi
 
 # Built, not `go run`: go run adds lines to stderr that are not diagnostics.
-go build -o "$tmp/phicheck" goop/cmd/phicheck
-go build -o "$tmp/phibaseline" goop/cmd/phibaseline
+go build -o "$tmp/phicheck" github.com/cantwellnc/goop/cmd/phicheck
+go build -o "$tmp/phibaseline" github.com/cantwellnc/goop/cmd/phibaseline
 
 pkgs=()
 while IFS= read -r p; do

@@ -5,7 +5,7 @@ package ext
 import (
 	"fmt"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 type Sender struct{}

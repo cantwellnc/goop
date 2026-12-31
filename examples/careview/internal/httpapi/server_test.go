@@ -23,7 +23,7 @@ import (
 	"example.com/careview/internal/chart"
 	"example.com/careview/internal/httpapi"
 	"example.com/careview/internal/store"
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 const token = "test-token"

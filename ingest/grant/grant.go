@@ -14,7 +14,7 @@ package grant
 import (
 	"slices"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 // Grant names a reviewed policy. The zero Grant is invalid and admits nothing.
@@ -49,7 +49,7 @@ var table = func() map[Grant]struct {
 	for g, name := range map[Grant]string{ClinicianOnly: "clinician-only", Stored: "stored", Served: "served"} {
 		sinks, ok := phi.GrantSinks(name)
 		if !ok {
-			panic("grant: " + name + " is not in phi's grant table")
+			panic("grant: a constant here is missing from trusted/phi/grants.go")
 		}
 		t[g] = struct {
 			name  string

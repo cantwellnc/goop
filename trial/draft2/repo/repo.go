@@ -5,15 +5,15 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"goop/ingest/grant"
+	"github.com/cantwellnc/goop/ingest/grant"
 	"slices"
 	"strings"
 	"sync"
 
-	"goop/ingest/sqlrow"
-	"goop/trial/ingest/trial2"
-	"goop/trial/patient"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/ingest/sqlrow"
+	"github.com/cantwellnc/goop/trial/ingest/trial2"
+	"github.com/cantwellnc/goop/trial/patient"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 var ErrNotFound = errors.New("patient not found")

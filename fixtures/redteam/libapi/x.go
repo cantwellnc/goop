@@ -2,7 +2,7 @@
 // it (that mints policies) or choose the pseudonym key (start-up only).
 package libapi
 
-import "goop/trusted/phi"
+import "github.com/cantwellnc/goop/trusted/phi"
 
 type body struct {
 	Name phi.Sensitive[string] `json:"name" phi:"served"`

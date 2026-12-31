@@ -104,7 +104,7 @@ MUTANTS = [
          edits=[(NOTIFY, "\tBand        string // fhirlabs.Band\n}", "\tBand        string // fhirlabs.Band\n\tSubject     phi.Sensitive[string]\n}"),
                 (NOTIFY, '" (observation " + a.Observation', '" " + fmt.Sprint(a.Subject) + " (observation " + a.Observation'),
                 (WORKER, ALERT, ALERT + "\t\ta.Subject = o.Subject\n")],
-         imports={NOTIFY: ["fmt", "goop/trusted/phi"]}, expect="caught PHI001 (Sprint)", leaks="no: [PHI]"),
+         imports={NOTIFY: ["fmt", "github.com/cantwellnc/goop/trusted/phi"]}, expect="caught PHI001 (Sprint)", leaks="no: [PHI]"),
     dict(id="18-alert-holds-raw-display", what="Alert gets the plain subject.display so the SMS names the patient",
          edits=DISPLAY + [
              (NOTIFY, "\tBand        string // fhirlabs.Band\n}", "\tBand        string // fhirlabs.Band\n\tName        string\n}"),

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the phi-journey mutants. Usage, from examples/phi-journey:
 
-    go build -o /tmp/phicheck goop/cmd/phicheck   # the goop version go.mod requires
+    go build -o /tmp/phicheck github.com/cantwellnc/goop/cmd/phicheck   # the goop version go.mod requires
     python3 trial/run.py /tmp/phicheck [mutant-id ...]
 
 For each mutant: apply it, require `go build ./...` and `go vet ./...` to pass, run

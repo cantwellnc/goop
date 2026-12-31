@@ -17,9 +17,9 @@ import (
 	"errors"
 	"fmt"
 
-	"goop/ingest/grant"
-	"goop/trusted/phi"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/ingest/grant"
+	"github.com/cantwellnc/goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 // Error is a database read failure with the driver's text removed.

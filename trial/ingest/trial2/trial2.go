@@ -10,8 +10,8 @@ import (
 	"io"
 	"time"
 
-	"goop/trial/patient"
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trial/patient"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 var (

@@ -10,8 +10,8 @@ import (
 	"sort"
 	"sync"
 
-	"goop/ingest/fhir"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/ingest/fhir"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 // Repo is an in-memory store. It keeps fhir.Patient as received, so persisted

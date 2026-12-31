@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"time"
 
-	"goop/trial/draft2/api"
-	"goop/trial/draft2/jobs"
-	"goop/trial/draft2/repo"
-	"goop/trial/patient"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/trial/draft2/api"
+	"github.com/cantwellnc/goop/trial/draft2/jobs"
+	"github.com/cantwellnc/goop/trial/draft2/repo"
+	"github.com/cantwellnc/goop/trial/patient"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 // consoleNotifier has no real destination: no ClinicianUI is registered here, so the value is dropped.

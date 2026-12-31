@@ -5,7 +5,7 @@ import (
 	"io"
 	"log/slog"
 
-	trialingest "goop/trial/ingest/trial"
+	trialingest "github.com/cantwellnc/goop/trial/ingest/trial"
 )
 
 func Leak(body io.Reader) {

@@ -204,7 +204,7 @@
   "imports": {
    "internal/notify/notify.go": [
     "fmt",
-    "goop/trusted/phi"
+    "github.com/cantwellnc/goop/trusted/phi"
    ]
   },
   "expect": "caught PHI001 (Sprint)",
@@ -278,7 +278,7 @@
   "expect": "caught PHI005",
   "leaks": "no",
   "diags": [
-   "internal/worker/worker.go:103:49: PHI005 phi.New mints a Sensitive value with a caller-chosen policy; only packages at or below example.com/labsync/internal/fhirlabs, goop/ingest, and trusted packages, may call it. Move the code that builds this value into an ingest package, or take the Sensitive value from an ingestion adapter (ingest/fhir, ingest/sqlrow)"
+   "internal/worker/worker.go:103:49: PHI005 phi.New mints a Sensitive value with a caller-chosen policy; only packages at or below example.com/labsync/internal/fhirlabs, github.com/cantwellnc/goop/ingest, and trusted packages, may call it. Move the code that builds this value into an ingest package, or take the Sensitive value from an ingestion adapter (ingest/fhir, ingest/sqlrow)"
   ],
   "exit": 1,
   "tests": "pass"

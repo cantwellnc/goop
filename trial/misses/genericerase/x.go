@@ -4,7 +4,7 @@ package genericerase
 import (
 	"log"
 
-	"goop/trial/patient"
+	"github.com/cantwellnc/goop/trial/patient"
 )
 
 type envelope struct{ data any }

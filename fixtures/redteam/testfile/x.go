@@ -1,6 +1,6 @@
 package testfile
 
-import "goop/trusted/phi"
+import "github.com/cantwellnc/goop/trusted/phi"
 
 type P struct{ N phi.Sensitive[string] }
 

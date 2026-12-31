@@ -6,7 +6,7 @@ package chart
 import (
 	"time"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 // Patient is one row of the patient list. ID is an opaque identifier, safe in URLs;

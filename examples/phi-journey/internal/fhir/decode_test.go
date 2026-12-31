@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"goop/trusted/phi"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 type capture struct{ lines []string }

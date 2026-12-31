@@ -177,7 +177,7 @@ takes a `Patient` will be reported.
   application cannot add its own sink without editing the checker.
 - The adapter had to live in `ingest/trial`, away from the service, and imports the service's
   domain package.
-- The package path is `goop/` plus the argument as typed. An absolute path, or running from a
+- The package path is `github.com/cantwellnc/goop/` plus the argument as typed. An absolute path, or running from a
   subdirectory, gives false PHI005 on a correct adapter:
 
         go run ./cmd/phicheck $PWD/ingest/trial     # 2 false PHI005
@@ -207,6 +207,6 @@ values (a convention or a lint, since `error` is just a string).
   sort by name). The draft did not need it, so how often it hurts is unmeasured.
 - `encoding/xml`, `gob`, build tags, CI integration, checker run time.
 - Deliberately adversarial evasions. The aim was ordinary code.
-- The `ingest` package root (from the code, `goop/ingest` itself would not be allowed to call
+- The `ingest` package root (from the code, `github.com/cantwellnc/goop/ingest` itself would not be allowed to call
   `phi.New`; not run).
 - The `track-b` branch.

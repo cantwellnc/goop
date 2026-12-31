@@ -8,7 +8,7 @@ import (
 	"context"
 	"fmt"
 
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 func Leak(ctx context.Context, db sinklib.DB) error {

@@ -7,7 +7,7 @@ index be02a7d..bb1f16f 100644
  	"strings"
  	"time"
 -
--	"goop/trusted/phi"
+-	"github.com/cantwellnc/goop/trusted/phi"
  )
  
  const (

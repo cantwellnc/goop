@@ -1,7 +1,7 @@
 // Package patient is the domain model for the trial service. All data is synthetic.
 package patient
 
-import "goop/trusted/phi"
+import "github.com/cantwellnc/goop/trusted/phi"
 
 type Patient struct {
 	ID        string // internal surrogate key, not PHI

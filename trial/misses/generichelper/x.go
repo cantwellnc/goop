@@ -5,7 +5,7 @@ package generichelper
 import (
 	"log"
 
-	"goop/trial/patient"
+	"github.com/cantwellnc/goop/trial/patient"
 )
 
 type visit struct{ subject patient.Patient }

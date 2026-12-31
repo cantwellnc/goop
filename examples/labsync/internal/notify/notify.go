@@ -12,7 +12,7 @@ import (
 	"context"
 	"sync"
 
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 // Alert is a PHI-free notification. Every field is plain and must stay so: a

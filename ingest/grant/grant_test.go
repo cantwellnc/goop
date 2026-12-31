@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 func TestTable(t *testing.T) {

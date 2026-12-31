@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"log"
 
-	"goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/phi"
 )
 
 type visit struct{ name phi.Sensitive[string] }

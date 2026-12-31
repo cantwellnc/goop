@@ -2,8 +2,8 @@
 package clinicianstdout
 
 import (
-	"goop/trial/patient"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/trial/patient"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 func Leak(p patient.Patient) {

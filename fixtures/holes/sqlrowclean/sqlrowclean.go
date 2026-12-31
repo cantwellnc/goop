@@ -6,10 +6,10 @@ import (
 	"context"
 	"database/sql"
 
-	"goop/ingest/grant"
-	"goop/ingest/sqlrow"
-	"goop/trusted/phi"
-	"goop/trusted/sinklib"
+	"github.com/cantwellnc/goop/ingest/grant"
+	"github.com/cantwellnc/goop/ingest/sqlrow"
+	"github.com/cantwellnc/goop/trusted/phi"
+	"github.com/cantwellnc/goop/trusted/sinklib"
 )
 
 type Patient struct {
