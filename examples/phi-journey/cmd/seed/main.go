@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -143,9 +142,9 @@ func seed(base string, advance bool) error {
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		// Synthetic data only, so echoing the server's explanation is safe.
-		msg, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
-		return fmt.Errorf("status %d: %s", res.StatusCode, msg)
+		// The server's explanation (an OperationOutcome) can quote the
+		// resources it refused, so only the status is reported.
+		return fmt.Errorf("FHIR server answered status %d", res.StatusCode)
 	}
 	fmt.Printf("loaded %d synthetic resources\n", len(resources))
 	return nil

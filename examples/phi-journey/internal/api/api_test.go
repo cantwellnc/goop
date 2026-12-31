@@ -32,7 +32,7 @@ func (broken) Write([]byte) (int, error) { return 0, errors.New("disk full") }
 func call(t *testing.T, auditTo io.Writer, path, bearer string) *httptest.ResponseRecorder {
 	t.Helper()
 	tr := journey.NewTracker()
-	tr.Update([]journey.Journey{{ID: "a1", Patient: phi.New("Patient/jane-doe", "", phi.AllowOnly(phi.SinkAPIResponse)), Stage: journey.Scheduled}}, time.Now())
+	tr.Update([]journey.Journey{{ID: "a1", Patient: phi.New("Patient/jane-doe", "", phi.AllowOnly(phi.SinkAPIResponse)), Stage: journey.Scheduled, Appointments: []string{"a1"}}}, time.Now())
 	h, err := (&Server{Tracker: tr, Audit: audit.New(auditTo),
 		StaleAfter: time.Minute}).Handler(token)
 	if err != nil {
@@ -73,5 +73,20 @@ func TestAuditFailureWithholdsData(t *testing.T) {
 	res := call(t, broken{}, "/journeys", token)
 	if res.Code != http.StatusInternalServerError || strings.Contains(res.Body.String(), "jane") {
 		t.Fatalf("%d %s", res.Code, res.Body)
+	}
+}
+
+// GET /journeys keeps the original API's shape: a top-level array, plain
+// appointment IDs, history without an empty "from".
+func TestListShape(t *testing.T) {
+	res := call(t, io.Discard, "/journeys", token)
+	body := res.Body.String()
+	for _, want := range []string{`[{"id":"a1","patient":"Patient/jane-doe","stage":"scheduled"`, `"appointments":["a1"],"actions":[]`, `"history":[{"to":"scheduled","observed_at":"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body lacks %s: %s", want, body)
+		}
+	}
+	if strings.Contains(body, `"from"`) {
+		t.Errorf("empty from written: %s", body)
 	}
 }

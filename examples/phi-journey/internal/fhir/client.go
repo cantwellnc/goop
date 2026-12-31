@@ -72,6 +72,30 @@ func (c *Client) Fetch(ctx context.Context) (Snapshot, error) {
 	return s, nil
 }
 
+// SearchError is a failed search. Resource is one of the resource types Fetch
+// names (a constant), Problem is constant text, and Err comes from get, whose
+// errors never quote a URL or a body. Its text is checked by
+// TestErrorsCarryNoBodyOrURL, not by phicheck (PHI009 trusts error types
+// declared in ingestion packages).
+type SearchError struct {
+	Resource string
+	Problem  string
+	Err      error
+}
+
+func (e *SearchError) Error() string {
+	msg := "fhir: " + e.Resource + " search"
+	if e.Problem != "" {
+		msg += ": " + e.Problem
+	}
+	if e.Err != nil {
+		msg += ": " + e.Err.Error()
+	}
+	return msg
+}
+
+func (e *SearchError) Unwrap() error { return e.Err }
+
 type bundle struct {
 	ResourceType string `json:"resourceType"`
 	Link         []struct {
@@ -94,11 +118,11 @@ func search[T any](ctx context.Context, c *Client, resourceType, elements string
 	next := first.String()
 	for page := 0; next != ""; page++ {
 		if page == maxPages {
-			return nil, fmt.Errorf("fhir: %s search exceeded %d pages", resourceType, maxPages)
+			return nil, &SearchError{Resource: resourceType, Problem: "exceeded the page limit"}
 		}
 		b, err := c.get(ctx, next)
 		if err != nil {
-			return nil, fmt.Errorf("fhir: %s search: %w", resourceType, err)
+			return nil, &SearchError{Resource: resourceType, Err: err}
 		}
 		for _, e := range b.Entry {
 			// Search bundles may also carry OperationOutcome entries.
@@ -106,14 +130,14 @@ func search[T any](ctx context.Context, c *Client, resourceType, elements string
 				ResourceType string `json:"resourceType"`
 			}
 			if err := json.Unmarshal(e.Resource, &kind); err != nil {
-				return nil, fmt.Errorf("fhir: %s search: malformed entry", resourceType)
+				return nil, &SearchError{Resource: resourceType, Problem: "malformed entry"}
 			}
 			if kind.ResourceType != resourceType {
 				continue
 			}
 			var r T
 			if err := phi.DecodeJSON(e.Resource, &r); err != nil {
-				return nil, fmt.Errorf("fhir: %s search: malformed resource", resourceType)
+				return nil, &SearchError{Resource: resourceType, Problem: "malformed resource"}
 			}
 			if fix != nil {
 				fix(&r, e.Resource)

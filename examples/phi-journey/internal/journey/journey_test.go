@@ -121,7 +121,7 @@ func TestOtherPatientsAppointmentIsNotAFollowUp(t *testing.T) {
 	s.Appointments = append(s.Appointments, appt("a2", "booked", "p2", "o1"))
 	got := Derive(s)
 	if len(got) != 2 || got[0].Stage != FollowUpNeeded || len(got[0].Appointments) != 1 || got[1].Stage != Scheduled {
-		t.Fatalf("patients were mixed: %+v", got)
+		t.Fatalf("patients were mixed: %d journeys", len(got))
 	}
 }
 
