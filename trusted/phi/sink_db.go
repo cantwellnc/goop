@@ -11,4 +11,7 @@ const SinkDatabase Sink = "database"
 // Concretize cannot answer this: it returns the default when the policy denies, and
 // a default can be a legitimate value. A database must not store the default in place
 // of the data, so the database sink asks first and refuses.
-func Admits[T any](s Sensitive[T], to Sink) bool { return s.allow != nil && s.allow(to) }
+func Admits[T any](s Sensitive[T], to Sink) bool {
+	o := s.open()
+	return o.allow != nil && o.allow(to)
+}
