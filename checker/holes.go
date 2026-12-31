@@ -3,7 +3,6 @@ package checker
 import (
 	"go/ast"
 	"go/types"
-	"strings"
 )
 
 // Rules for raw input paths that bypass the ingestion adapters. They run on non-test
@@ -32,15 +31,7 @@ var requestBodyMethods = map[string]bool{
 var requestBodyFuncs = map[string]bool{"DumpRequest": true, "DumpRequestOut": true}
 
 func (c *checker) mayReadRaw(path string) bool {
-	if c.trusted[path] {
-		return true
-	}
-	for _, p := range c.ingest {
-		if path == p || strings.HasPrefix(path, p+"/") {
-			return true
-		}
-	}
-	return false
+	return c.trusted[path] || c.inIngest(path)
 }
 
 func rawInputRules(c *checker, path string, files []*ast.File) {

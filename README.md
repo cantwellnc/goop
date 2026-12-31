@@ -37,7 +37,7 @@ analyzed module and can be overridden:
 | --- | --- |
 | `-phi` | `<module>/trusted/phi` |
 | `-trusted` (replaces the list) | `<module>/trusted/phi`, `<module>/trusted/sinklib` |
-| `-ingest` (replaces the list; packages below these may mint PHI) | `<module>/ingest` |
+| `-ingest` (replaces the list; these packages and those below them may mint PHI and read raw input) | `<module>/ingest` |
 | `-module` | the analyzed module |
 | `-tags` | none |
 
@@ -61,8 +61,17 @@ analyzed module and can be overridden:
   directory. Per-platform files that declare the same names therefore fail the run.
 - cgo outside trusted packages fails the run. `fixtures/redteam/cgo` is such a case, so
   `phicheck ./...` exits 2 in this repository.
-- Passing PHI to any interface method is reported, including your own repository or store
-  interfaces. Use a concrete type, or a sink in `sinklib`.
+- PHI may be passed to a method of an interface declared in your module (a repository, a
+  notifier) and to a function value (a closure, a test helper's callback), with the PHI type
+  in the parameter: every implementation is checked code, so a leak is reported where it
+  prints. An interface whose methods take or return PHI is itself tracked as PHI: converting
+  a store to it is fine, printing it or storing it as `any` is not. Still reported: methods
+  of interfaces declared elsewhere, parameters of type `any` or another interface, a type
+  from outside the module implementing your interface, and function values taken from
+  outside the module. A package outside the module that imports your PHI types could still
+  hand you an implementation through `any` and a type assertion; the checker assumes none.
+- Putting PHI into `context.WithValue`, `sync.Map`, `sync.Pool` or an `error` is reported:
+  each stores it behind an interface that later code can print. Keep a non-PHI key there.
 - PHI007 forbids `database/sql` `Scan` outside `ingest/` and `trusted/`, so a PHI column is read
   through `ingest/sqlrow`. It cannot tell PHI columns from others, so every raw `Scan` in
   application code is reported; it does not cover other database libraries (sqlx, ORMs) or
@@ -105,8 +114,9 @@ go build -o "$tmp/phicheck" ./cmd/phicheck          # not `go run`: it adds line
 go build -o "$tmp/phibaseline" ./cmd/phibaseline
 
 # Every package, as module-relative directories, minus this repository's deliberately
-# violating fixtures. Real code must not import what is left out.
-bad='fixtures/(app|app2|redteam|holes|fhirhandler/rawbody)(/|$)'
+# violating fixtures and the trial services (trial/ keeps its drafts' violations on purpose).
+# Real code must not import what is left out.
+bad='(fixtures/(app|app2|redteam|holes|fhirhandler/rawbody|sqlrepo/(attacks|bad))|trial)(/|$)'
 pkgs=$(go list -f '{{.ImportPath}}' ./... | sed -n 's|^goop/|./|p' | grep -Ev "^\./($bad|fixtures/canary$)")
 deps=$(go list -deps -test $pkgs)
 if grep -Eq "^goop/$bad" <<<"$deps"; then echo "checked code imports an excluded fixture"; exit 1; fi

@@ -30,12 +30,26 @@ type checker struct {
 	fset   *token.FileSet
 	pkg    *types.Package
 	info   *types.Info
+	path   string // import path of the package under test, without a "_test" suffix
 	diags  []analysis.Diagnostic
+}
+
+// inIngest reports whether the package at path may mint Sensitive values and read raw
+// input: it is one of the -ingest paths or below one. Every rule that exempts
+// ingestion code uses this, so they agree on the scope.
+func (c *checker) inIngest(path string) bool {
+	for _, p := range c.ingest {
+		if path == p || strings.HasPrefix(path, p+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // check runs the PHI rules and then the extra rules over one type-checked package.
 // path is the import path of the package under test (without any "_test" suffix).
 func (c *checker) check(path string, files []*ast.File) {
+	c.path = path
 	var srcFiles []*ast.File
 	for _, f := range files {
 		c.file(f)
@@ -65,7 +79,7 @@ func (c *checker) ts(t types.Type) string {
 func (c *checker) file(f *ast.File) {
 	for _, imp := range f.Imports {
 		if p, _ := strconv.Unquote(imp.Path.Value); bannedImports[p] {
-			c.report(imp, "PHI004", "import %q can bypass type-based encapsulation; only trusted packages may use it", p)
+			c.report(imp, "PHI004", "import %q can bypass type-based encapsulation; only trusted packages may use it. Remove the import; code that needs it belongs in a trusted package with a human owner", p)
 		}
 	}
 	var stack []ast.Node
@@ -139,9 +153,41 @@ func (c *checker) file(f *ast.File) {
 			}
 		case *ast.CompositeLit:
 			c.composite(n)
+		case *ast.TypeAssertExpr:
+			if n.Type != nil {
+				c.assertion(n.X, n.Type)
+			}
+		case *ast.TypeSwitchStmt:
+			var x ast.Expr
+			switch a := n.Assign.(type) {
+			case *ast.ExprStmt:
+				x = a.X
+			case *ast.AssignStmt:
+				if len(a.Rhs) == 1 {
+					x = a.Rhs[0]
+				}
+			}
+			if ta, ok := unparen(x).(*ast.TypeAssertExpr); ok {
+				for _, cl := range n.Body.List {
+					for _, t := range cl.(*ast.CaseClause).List {
+						c.assertion(ta.X, t)
+					}
+				}
+			}
 		}
 		return true
 	})
+}
+
+// assertion checks x.(T) and `case T` of a type switch on x. Asserting a PHI-bearing
+// interface (one whose methods carry PHI, see holdsPHI) to an interface that is not
+// PHI-bearing, such as fmt.Stringer or any, would hide the PHI again.
+func (c *checker) assertion(x, typ ast.Expr) {
+	t, st := c.info.TypeOf(typ), c.info.TypeOf(x)
+	if t == nil || st == nil || !types.IsInterface(t) || c.containsPHI(t) || !c.containsPHI(st) {
+		return
+	}
+	c.report(typ, "PHI002", "type assertion from %s (may hold PHI) to %s hides the PHI from every later check. Assert to the concrete type instead", c.ts(st), c.ts(t))
 }
 
 // tupleOf returns the result tuple when exprs is a single multi-value call.
@@ -184,6 +230,7 @@ func rangeTypes(t types.Type) (k, v types.Type) {
 // restrictedUse reports references to restricted functions under any spelling.
 func (c *checker) restrictedUse(id *ast.Ident, stack []ast.Node) {
 	c.genericInstance(id)
+	c.foreignValue(id, stack)
 	fn, ok := c.info.Uses[id].(*types.Func)
 	if !ok || fn.Pkg() == nil {
 		return
@@ -207,18 +254,16 @@ func (c *checker) restrictedUse(id *ast.Ident, stack []ast.Node) {
 		}
 	}
 	if restricted[fn.Name()] {
-		c.report(node, "PHI003", "phi.%s lets PHI leave its policy container; only trusted packages (sinklib) may call it. Use a sinklib sink instead", fn.Name())
+		c.report(node, "PHI003", "phi.%s lets PHI leave its policy container; only trusted packages (sinklib) may call it. Pass the Sensitive value to a sink instead: sinklib.Log with sinklib.PHI, sinklib.WriteJSON with JSONPHI, sinklib.WriteHTML with HTMLPHIRow, sinklib.OnDB(db).Exec with ArgPHI, or sinklib.Clinician", fn.Name())
 		return
 	}
 	if c.isTestFile(node.Pos()) {
 		return // tests may build fixtures; production code may not
 	}
-	for _, p := range c.ingest {
-		if strings.HasPrefix(c.pkg.Path(), p+"/") {
-			return
-		}
+	if c.inIngest(c.path) {
+		return
 	}
-	c.report(node, "PHI005", "phi.%s mints a Sensitive value with a caller-chosen policy; only %s and %s/trusted may call it. Take the Sensitive value from the Event or an ingestion adapter", fn.Name(), strings.Join(c.ingest, ", "), c.module)
+	c.report(node, "PHI005", "phi.%s mints a Sensitive value with a caller-chosen policy; only packages at or below %s, and trusted packages, may call it. Move the code that builds this value into an ingest package, or take the Sensitive value from an ingestion adapter (ingest/fhir, ingest/sqlrow)", fn.Name(), strings.Join(c.ingest, ", "))
 }
 
 // startupOnly are functions outside phi that only start-up code may call, keyed by
@@ -249,6 +294,92 @@ func (c *checker) startupUse(id *ast.Ident, stack []ast.Node, fn *types.Func, wh
 		}
 	}
 	c.report(node, "PHI003", "%s may only be called from start-up code under %s (%s)", fn.Name(), strings.Join(startupPrefixes, " or "), why)
+}
+
+// foreign reports whether pkg is outside the code this run checks and is not trusted.
+func (c *checker) foreign(pkg *types.Package) bool {
+	return pkg != nil && !c.local(pkg.Path()) && !c.trusted[pkg.Path()]
+}
+
+// foreignValue reports a function or variable from a foreign package used as a value
+// when its type carries PHI. Calls through function values and module-local
+// interfaces are allowed because every function such a value can hold is checked
+// code (see call); this rule closes the one other source, unchecked code: a generic
+// function instantiated with a PHI type (f := ext.Print[Patient]), or a package outside
+// the module that names the module's PHI types. Direct calls are checked by call.
+func (c *checker) foreignValue(id *ast.Ident, stack []ast.Node) {
+	obj := c.info.Uses[id]
+	switch o := obj.(type) {
+	case *types.Func:
+		if pureStd(o) {
+			return
+		}
+	case *types.Var:
+	default:
+		return
+	}
+	if !c.foreign(obj.Pkg()) {
+		return
+	}
+	var node ast.Expr = id
+	i := len(stack) - 2
+	if i >= 0 {
+		if sel, ok := stack[i].(*ast.SelectorExpr); ok && sel.Sel == id {
+			node, i = sel, i-1
+		}
+	}
+	for i >= 0 { // f[T](x) is a direct call too
+		if ix, ok := stack[i].(*ast.IndexExpr); ok && ix.X == node {
+			node, i = ix, i-1
+		} else if ix, ok := stack[i].(*ast.IndexListExpr); ok && ix.X == node {
+			node, i = ix, i-1
+		} else {
+			break
+		}
+	}
+	if i >= 0 {
+		if call, ok := stack[i].(*ast.CallExpr); ok && unparen(call.Fun) == node {
+			return // call checks the arguments (foreignFuncExpr for variables) and results
+		}
+	}
+	t := c.info.TypeOf(node)
+	if t == nil || !(c.containsPHI(t) || c.sigMayHide(t)) {
+		return
+	}
+	c.report(node, "PHI001", "%s from %s, which this run does not check, has the PHI-bearing type %s; through it PHI reaches unchecked code. Do not take it as a value: call it directly, or write the PHI-handling function in this module", types.ExprString(node), obj.Pkg().Path(), c.ts(t))
+}
+
+// sigMayHide reports a function type whose parameters or results may carry PHI through
+// a type parameter.
+func (c *checker) sigMayHide(t types.Type) bool {
+	sig, ok := t.Underlying().(*types.Signature)
+	if !ok {
+		return false
+	}
+	for _, tup := range []*types.Tuple{sig.Params(), sig.Results()} {
+		for i := 0; i < tup.Len(); i++ {
+			if mayHideInTypeParam(tup.At(i).Type(), map[types.Type]bool{}) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// foreignFuncExpr reports a callee expression that reads a function-typed variable or
+// field declared in a foreign package (ext.Hook(p)); such a value may hold any function.
+func (c *checker) foreignFuncExpr(e ast.Expr) bool {
+	var id *ast.Ident
+	switch f := unparen(e).(type) {
+	case *ast.Ident:
+		id = f
+	case *ast.SelectorExpr:
+		id = f.Sel
+	default:
+		return false
+	}
+	v, ok := c.info.Uses[id].(*types.Var)
+	return ok && c.foreign(v.Pkg())
 }
 
 func enclosingSig(stack []ast.Node, info *types.Info) *types.Signature {
@@ -310,6 +441,37 @@ func (c *checker) composite(n *ast.CompositeLit) {
 	}
 }
 
+// erasureHint says how to avoid converting a PHI-bearing value to dst.
+func (c *checker) erasureHint(dst types.Type) string {
+	if types.Identical(dst, types.Universe.Lookup("error").Type()) {
+		return "Code that receives an error can print it with %+v or read its fields by reflection (json, structured loggers). Keep only a non-PHI key (an ID or pseudonym) in the error type"
+	}
+	if n, ok := types.Unalias(dst).(*types.Named); ok && n.Obj().Pkg() != nil && c.local(n.Obj().Pkg().Path()) {
+		return fmt.Sprintf("Keep the concrete type, or give %s a method that takes or returns the PHI type: an interface of this module whose methods carry PHI is tracked as PHI, so converting to it erases nothing", n.Obj().Name())
+	}
+	if it, ok := dst.Underlying().(*types.Interface); ok && it.Empty() {
+		return "Keep the concrete type: use a typed variable, field, slice, map or channel instead of any"
+	}
+	return "Keep the concrete type; the interface is declared outside this module, so its implementations are not all checked"
+}
+
+// foreignImpl reports converting src to a PHI-bearing interface when a method that
+// implements it is declared in a foreign package (embedded, or src is foreign).
+func (c *checker) foreignImpl(e ast.Expr, src, dst types.Type) {
+	it, ok := dst.Underlying().(*types.Interface)
+	if !ok || types.IsInterface(src) {
+		return // interface to interface: src's implementations were checked when converted
+	}
+	for i := 0; i < it.NumMethods(); i++ {
+		m := it.Method(i)
+		obj, _, _ := types.LookupFieldOrMethod(src, true, m.Pkg(), m.Name())
+		if f, ok := obj.(*types.Func); ok && c.foreign(f.Pkg()) {
+			c.report(e, "PHI002", "%s implements %s with method %s from %s, which this run does not check, and the interface carries PHI. Implement the method in this module", c.ts(src), c.ts(dst), m.Name(), f.Pkg().Path())
+			return
+		}
+	}
+}
+
 func (c *checker) erasure(e ast.Expr, dst types.Type, what string) {
 	c.erasureT(e, c.info.TypeOf(e), dst, what)
 }
@@ -321,8 +483,15 @@ func (c *checker) erasureT(e ast.Expr, st, dst types.Type, what string) {
 	if st == nil {
 		return
 	}
+	if c.containsPHI(dst) {
+		// The interface's own methods carry PHI, so holdsPHI tracks every value of it
+		// as PHI and nothing is erased. Its methods may be called with PHI (see call),
+		// which is sound only while every implementation is checked code.
+		c.foreignImpl(e, st, dst)
+		return
+	}
 	if c.containsPHI(st) {
-		c.report(e, "PHI002", "%s converts %s (contains phi.Sensitive) to %s, erasing the PHI type so no later check can see it. Keep the concrete type", what, c.ts(st), c.ts(dst))
+		c.report(e, "PHI002", "%s converts %s (%s) to %s, erasing the PHI type so no later check can see it. %s", what, c.ts(st), c.carries(st), c.ts(dst), c.erasureHint(dst))
 		return
 	}
 	// Assigning to a type parameter keeps the value typed; any other interface hides it.
@@ -495,6 +664,26 @@ func (c *checker) call(n *ast.CallExpr) {
 			psig = s
 		}
 	}
+	// checkedCallee: every function the call can reach is checked code, so PHI may be
+	// passed to it like to a function of this module. A function value can only hold a
+	// closure, a function or method of this module, a trusted one, or a foreign one;
+	// foreign ones are reported where they become values (foreignValue, foreignFuncExpr).
+	// An interface method declared in this module can only be implemented by checked
+	// code once foreignImpl has vetted every conversion to it. Packages outside the
+	// module that import the module's own PHI types are not covered (README, Limits).
+	iface := fn != nil && dynamic
+	checkedCallee := (fn == nil && !isLit && !c.foreignFuncExpr(n.Fun)) || (iface && c.local(pkgPath))
+	// keepsType: the parameter keeps the PHI type visible inside the callee.
+	keepsType := func(pt types.Type) bool {
+		if pt == nil {
+			return iface // the receiver of an interface method
+		}
+		if _, ok := types.Unalias(pt).(*types.TypeParam); ok {
+			return false
+		}
+		return !types.IsInterface(pt) || c.containsPHI(pt)
+	}
+	before := len(c.diags)
 	check := func(e ast.Expr, t types.Type, pt types.Type) {
 		if t == nil {
 			return
@@ -512,8 +701,16 @@ func (c *checker) call(n *ast.CallExpr) {
 			c.erasureT(e, t, pt, "call")
 		case tp && (fn == nil || dynamic || c.local(pkgPath)):
 			c.erasureT(e, t, pt, "call")
+		case (fn == nil || dynamic) && checkedCallee && keepsType(pt):
+			if pt != nil {
+				c.erasureT(e, t, pt, "call") // vets implementations of a PHI-bearing interface
+			}
+		case iface && !checkedCallee:
+			c.report(e, "PHI001", "%s (%s) passed to %s of %s, which is declared in %s outside this module, so its implementations are not all checked. Call the concrete type, or declare an interface in this module", c.ts(t), c.carries(t), name, c.ts(recvOf(fn)), pkgPath)
+		case fn == nil && !checkedCallee:
+			c.report(e, "PHI001", "%s (%s) passed to %s, a function-typed variable of a package this run does not check, so it may hold any function. Call a function of this module instead", c.ts(t), c.carries(t), types.ExprString(n.Fun))
 		case fn == nil || dynamic:
-			c.report(e, "PHI001", "%s (contains phi.Sensitive) passed to %s: callee unknown at compile time, so flow cannot be verified", c.ts(t), name)
+			c.report(e, "PHI001", "%s (%s) passed to %s as %s, which hides the PHI type, and the callee may be any function of its type (such as fmt.Println). Give the parameter the concrete PHI type, or call a sinklib sink", c.ts(t), c.carries(t), name, c.ts(pt))
 		case pureStd(fn):
 		case c.trusted[pkgPath]:
 		case c.local(pkgPath):
@@ -523,9 +720,19 @@ func (c *checker) call(n *ast.CallExpr) {
 				c.report(e, "PHI001", "%s (type parameter, may carry PHI) passed to untrusted %s. Keep PHI-typed values out of generic code that prints", c.ts(t), name)
 			}
 		default:
-			c.report(e, "PHI001", "%s (contains phi.Sensitive) passed to untrusted %s. PHI may only leave via sinklib", c.ts(t), name)
+			c.report(e, "PHI001", "%s (%s) passed to untrusted %s. %s", c.ts(t), c.carries(t), name, sinkHint(fn))
 		}
 	}
+	defer func() {
+		// A foreign function that returns PHI-bearing values (ext.Make[Patient]() returning
+		// a func(Patient)) hands this code values built by unchecked code.
+		if len(c.diags) > before || fn == nil || dynamic || pureStd(fn) || !c.foreign(fn.Pkg()) {
+			return
+		}
+		if rt := sig.Results(); rt.Len() > 0 && (c.containsPHI(rt) || c.sigMayHide(sig)) {
+			c.report(n, "PHI001", "%s, which this run does not check, returns PHI-bearing %s. Build the value in this module or in an ingest package", name, c.ts(rt))
+		}
+	}()
 	if sel, ok := unparen(n.Fun).(*ast.SelectorExpr); ok {
 		if s := c.info.Selections[sel]; s != nil {
 			switch s.Kind() {
@@ -545,6 +752,42 @@ func (c *checker) call(n *ast.CallExpr) {
 	for i, a := range n.Args {
 		check(a, c.info.TypeOf(a), paramType(psig, i, n.Ellipsis.IsValid()))
 	}
+}
+
+func recvOf(fn *types.Func) types.Type {
+	if sig, ok := fn.Type().(*types.Signature); ok && sig.Recv() != nil {
+		return sig.Recv().Type()
+	}
+	return types.Typ[types.Invalid]
+}
+
+// sinkHint says which trusted sink replaces a call to fn.
+func sinkHint(fn *types.Func) string {
+	pkg := ""
+	if fn.Pkg() != nil {
+		pkg = fn.Pkg().Path()
+	}
+	switch {
+	case pkg == "context" && fn.Name() == "WithValue":
+		return "A context value is stored as any, and any code holding the context can read it back and print it. Pass the value as a typed parameter, or put a non-PHI key (an ID) in the context and look the value up"
+	case pkg == "sync" || pkg == "sync/atomic":
+		return "It stores the value as any, which hides the PHI type from every later check. Use a typed container instead, such as a map[K]V guarded by a sync.Mutex"
+	case pkg == "net/http" && (fn.Name() == "Handle" || fn.Name() == "Serve" || fn.Name() == "ServeTLS"):
+		return "net/http keeps the handler as an http.Handler, an interface it may format or inspect. Register a method value instead (mux.HandleFunc(pattern, s.ServeHTTP)): a func carries no PHI-bearing type"
+	case pkg == "net/http":
+		return "Write responses with sinklib.WriteJSON (sinklib.JSONPHI for PHI fields) or sinklib.WriteHTML (sinklib.HTMLPHIRow)"
+	case pkg == "fmt" && (fn.Name() == "Errorf" || strings.HasPrefix(fn.Name(), "Sprint")), pkg == "errors":
+		return "Strings and errors built from PHI are plain and reach logs and responses unchecked. Use a non-PHI key (an ID or pseudonym), or send the value to a sinklib sink"
+	case pkg == "fmt", pkg == "log", pkg == "log/slog", pkg == "os", pkg == "io", pkg == "bufio":
+		return "Log through sinklib.Log with sinklib.Str for plain fields and sinklib.PHI for Sensitive ones (the policy decides what is written), or log a non-PHI key"
+	case pkg == "encoding/json", pkg == "encoding/xml", pkg == "encoding/gob":
+		return "Write JSON responses with sinklib.WriteJSON and sinklib.JSONPHI. Decode raw input in an ingest package into plain wire structs, then wrap"
+	case pkg == "html/template", pkg == "text/template":
+		return "Render with sinklib.WriteHTML (sinklib.HTMLPHIRow, sinklib.HTMLPHIText)"
+	case pkg == "database/sql", strings.HasPrefix(pkg, "database/sql/"):
+		return "Write with sinklib.OnDB(db).Exec(ctx, query, sinklib.ArgPHI(v), ...) and read with ingest/sqlrow (sqlrow.Query, sqlrow.PHIString)"
+	}
+	return "PHI may only leave through trusted/sinklib (Log, WriteJSON, WriteHTML, OnDB(db).Exec, Clinician). Pass a non-PHI field instead, or move the code that needs the raw value into an ingest package"
 }
 
 // receiverType is the type a method is really called on. For a method promoted from
@@ -576,6 +819,15 @@ func pureStd(fn *types.Func) bool {
 	switch fn.Pkg().Path() {
 	case "slices", "maps", "cmp", "sort":
 		return true
+	case "encoding/json", "encoding/xml":
+		// Decoding writes into its destination and never outputs it; its errors name
+		// types and offsets, not values. Methods it calls on the destination
+		// (UnmarshalJSON) belong to the destination's type and are checked there.
+		if fn.Name() == "Unmarshal" {
+			return true
+		}
+		sig, _ := fn.Type().(*types.Signature)
+		return fn.Name() == "Decode" && sig != nil && sig.Recv() != nil
 	case "sync":
 		sig, _ := fn.Type().(*types.Signature)
 		if sig == nil || sig.Recv() == nil {
@@ -593,6 +845,14 @@ func pureStd(fn *types.Func) bool {
 		}
 	}
 	return false
+}
+
+// carries says how t holds PHI, for messages.
+func (c *checker) carries(t types.Type) string {
+	if types.IsInterface(t) && !c.sealedTrusted(t) {
+		return "its methods take or return PHI"
+	}
+	return "contains phi.Sensitive"
 }
 
 func (c *checker) containsPHI(t types.Type) bool {
@@ -648,6 +908,15 @@ func (c *checker) holdsPHI(t types.Type, seen map[types.Type]bool) bool {
 	case *types.Struct:
 		for i := 0; i < t.NumFields(); i++ {
 			if c.holdsPHI(t.Field(i).Type(), seen) {
+				return true
+			}
+		}
+	case *types.Interface:
+		// An interface whose methods take or return PHI (a Repository with
+		// Save(Patient)) is tracked as PHI: its implementations handle PHI, and a
+		// value of it must not reach unchecked code any more than a Patient may.
+		for i := 0; i < t.NumMethods(); i++ {
+			if c.holdsPHI(t.Method(i).Type(), seen) {
 				return true
 			}
 		}

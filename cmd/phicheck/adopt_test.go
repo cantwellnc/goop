@@ -254,3 +254,39 @@ func TestFailClosed(t *testing.T) {
 		}
 	})
 }
+
+// TestIngestScope pins one ingest scope for every rule that exempts ingestion code
+// (PHI005, PHI007, PHI008): an -ingest path covers the package at that path and every
+// package below it, and nothing else (not a sibling that shares the prefix).
+func TestIngestScope(t *testing.T) {
+	raw := func(pkg string) string {
+		return "package " + pkg + `
+
+import (
+	"database/sql"
+	"io"
+	"net/http"
+
+	"MOD/trusted/phi"
+)
+
+func N() phi.Sensitive[int] { return phi.New(1, 0, nil) }
+func S(r *sql.Row) error    { var s string; return r.Scan(&s) }
+func B(r *http.Request)     { _, _ = io.ReadAll(r.Body) }
+`
+	}
+	adopt(t, map[string]string{
+		"adapters/a.go":     raw("adapters"),
+		"adapters/sub/s.go": raw("sub"),
+		"adaptersx/x.go":    raw("adaptersx"),
+		"ingest/emr/emr.go": raw("emr"),
+	})
+	if err := checker.Analyzer.Flags.Set("ingest", adopter+"/adapters,"+adopter+"/ingest"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { checker.Analyzer.Flags.Set("ingest", "") })
+	want := []string{"adaptersx/x.go:11 PHI005", "adaptersx/x.go:12 PHI007", "adaptersx/x.go:13 PHI008"}
+	if got := found(t, "./adapters/...", "./adaptersx", "./ingest/emr"); !eq(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}

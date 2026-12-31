@@ -3,7 +3,8 @@
 // Rules (all errors are concrete, file:line:col, with a fix hint):
 //
 //	PHI001 a value whose type contains phi.Sensitive reaches a non-trusted external call,
-//	       or a call whose callee is unknown (func value / interface method)
+//	       an interface method declared outside the module, a function value through a
+//	       parameter that erases its type, or a function value from unchecked code
 //	PHI002 such a value is converted to an interface or type parameter (type erasure)
 //	PHI003 phi.Reveal / phi.Concretize used outside trusted packages
 //	PHI004 import of reflect, unsafe, plugin or cgo outside trusted packages
@@ -12,7 +13,7 @@
 //	PHI008 reading the body of an incoming *http.Request outside ingestion and trusted packages
 //
 // The trusted, ingestion and phi packages are found relative to the module being
-// analyzed: <module>/trusted/{phi,sinklib} and below <module>/ingest.
+// analyzed: <module>/trusted/{phi,sinklib} and <module>/ingest and the packages below it.
 package checker
 
 import (
@@ -46,7 +47,7 @@ func init() {
 	Analyzer.Flags.StringVar(&flags.module, "module", "", "module path the defaults below are derived from (default: the analyzed module)")
 	Analyzer.Flags.StringVar(&flags.phi, "phi", "", "import path of the package declaring Sensitive (default <module>/trusted/phi)")
 	Analyzer.Flags.StringVar(&flags.trusted, "trusted", "", "comma-separated import paths of trusted packages, replacing <module>/trusted/phi and <module>/trusted/sinklib (the phi package is always trusted)")
-	Analyzer.Flags.StringVar(&flags.ingest, "ingest", "", "comma-separated import paths; packages below them may mint Sensitive values (default <module>/ingest)")
+	Analyzer.Flags.StringVar(&flags.ingest, "ingest", "", "comma-separated import paths; these packages and those below them may mint Sensitive values and read raw input (default <module>/ingest)")
 }
 
 // config holds the package paths the rules depend on.
